@@ -35,7 +35,7 @@
 		"@vitejs/plugin-vue": "^6.0.11",
 		"@vue/compiler-sfc": "^3.5.27",
 		"autoprefixer": "^10",
-		"cssnano": "^9",
+		"cssnano": "^10",
 		"frappe-types": "^16.7.2",
 		"oxfmt": "^0.81.0",
 		"oxlint": "^1.96.0",
