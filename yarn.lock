@@ -209,10 +209,10 @@
     "@floating-ui/dom" "^1.8.0"
     "@floating-ui/utils" "^0.2.12"
 
-"@iconify-json/lucide@^1.2.161":
-  version "1.2.161"
-  resolved "https://registry.yarnpkg.com/@iconify-json/lucide/-/lucide-1.2.161.tgz#afa08e5804b133fc0860bd54fd1f650e83e7d249"
-  integrity sha512-vqnIm6PfUnSnfD1boZSS74iJbYOL+ckFczHNIGFKUQTIynz7E4RH8szrehBPjGIUe1SioCaXsRNgnamDeSAmDg==
+"@iconify-json/lucide@^1.2.162":
+  version "1.2.162"
+  resolved "https://registry.yarnpkg.com/@iconify-json/lucide/-/lucide-1.2.162.tgz#4dd4c7607691c1860f633d36aebc888527c14ace"
+  integrity sha512-j3aI5VOvgf/qzKHDG8/UVnQSl9Id6FhZ/PoN8DpYAiRQwUM7r3z69lJCpniRivsz1LAoWYJVI5OIBmw9GmHNrQ==
   dependencies:
     "@iconify/types" "*"
 
@@ -3178,10 +3178,10 @@ vue-demi@>=0.13.0:
   resolved "https://registry.yarnpkg.com/vue-demi/-/vue-demi-0.14.10.tgz#afc78de3d6f9e11bf78c55e8510ee12814522f04"
   integrity sha512-nMZBOwuzabUO0nLgIcc6rycZEebF6eeUfaiQx9+WSk8e29IbLvPU9feI6tqW4kTo3hvoYAJkMh8n8D0fuISphg==
 
-vue-router@^5.5.3:
-  version "5.5.3"
-  resolved "https://registry.yarnpkg.com/vue-router/-/vue-router-5.5.3.tgz#d03a801e3712c619a0ba7b0880e025aec984af67"
-  integrity sha512-F3uyE2siuOC8QLxR3YAdqtxTEgLM/+rc0Fvej7/DVo6YTY5RgLBQpm1+fYP26ITjD3Fg5rDWuzBKxIB6rjlt1w==
+vue-router@^5.6.0:
+  version "5.6.0"
+  resolved "https://registry.yarnpkg.com/vue-router/-/vue-router-5.6.0.tgz#3c61f6ab6b6193b01220180fef7841040a141498"
+  integrity sha512-hOoP9WhMwSI7mJrXMw82OYiKxFsUv4EXjSD6p9Hti81uRtSxgOousPOqnCvEbFfUHtW5XOQl49Tl6mzrvbsHaw==
   dependencies:
     "@vue-macros/common" "^3.1.4"
     "@vue/devtools-api" "^8.2.1"
