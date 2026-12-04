@@ -27,12 +27,12 @@
 		"vue-advanced-chat": "^2.1.2"
 	},
 	"devDependencies": {
-		"@iconify-json/lucide": "^1.2.162",
+		"@iconify-json/lucide": "^1.2.163",
 		"@tailwindcss/forms": "^0.5.11",
 		"@tailwindcss/nesting": "0.0.0-insiders.565cd3e",
 		"@tailwindcss/typography": "^0.5.20",
 		"@types/node": "^26.6.11",
-		"@vitejs/plugin-vue": "^6.0.11",
+		"@vitejs/plugin-vue": "^6.1.0",
 		"@vue/compiler-sfc": "^3.5.27",
 		"autoprefixer": "^10",
 		"cssnano": "^10",
