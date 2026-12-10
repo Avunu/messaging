@@ -131,20 +131,20 @@ See `messaging/messaging/api/chat/types.py` for Python types and `messaging/publ
 
 ```bash
 cd frappe-bench/apps/messaging
-yarn install
+pnpm install
 bench build --app messaging
 ```
 
 ### Type Checking
 
 ```bash
-yarn typecheck
+pnpm run typecheck
 ```
 
 ### Watch Mode
 
 ```bash
-yarn watch
+pnpm run watch
 ```
 
 ## Contributing
