@@ -58,13 +58,13 @@ repos:
       - id: oxfmt
         name: oxfmt
         language: system
-        entry: pnpm -s exec oxfmt
+        entry: yarn -s oxfmt
         pass_filenames: false
         always_run: true
       - id: oxlint
         name: oxlint
         language: system
-        entry: pnpm -s exec oxlint
+        entry: yarn -s oxlint
         pass_filenames: false
         types_or: [javascript, jsx, ts, tsx, vue]
       - id: zizmor
