@@ -3029,10 +3029,10 @@ unplugin-icons@^22.1.0:
     local-pkg "^1.1.2"
     unplugin "^2.3.10"
 
-unplugin-icons@^24.0.0:
-  version "24.0.0"
-  resolved "https://registry.yarnpkg.com/unplugin-icons/-/unplugin-icons-24.0.0.tgz#08e38f65cf6eead2c1983aa05b32ac961f540ec5"
-  integrity sha512-wV6c7I0PtiIP8KIU7Z1Ukyc2uzgY9ind3RXNu7j63L9qTWDn7CzLnW9FD57DKbfGpWKQv3qyV2PCtBG8Y5Llcg==
+unplugin-icons@^24.0.1:
+  version "24.0.1"
+  resolved "https://registry.yarnpkg.com/unplugin-icons/-/unplugin-icons-24.0.1.tgz#ba72be36105015c70d9bcb340f001b7c918d691b"
+  integrity sha512-ytmJ1odUqKQ0ED2EdwfQ+wTRsKrqZZczrHbMTZnu+0pD6+2Qwea5R2vGVnsiDEbCYARu9wsKoppgSNoK3Dg2SQ==
   dependencies:
     "@antfu/install-pkg" "^1.1.0"
     "@iconify/utils" "^3.1.7"
