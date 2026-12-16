@@ -209,10 +209,10 @@
     "@floating-ui/dom" "^1.8.0"
     "@floating-ui/utils" "^0.2.12"
 
-"@iconify-json/lucide@^1.2.165":
-  version "1.2.165"
-  resolved "https://registry.yarnpkg.com/@iconify-json/lucide/-/lucide-1.2.165.tgz#c9c373d6dcef0b353f8213e4bca05a53f7f7cda1"
-  integrity sha512-S0nKm59gQlAkDFmda2PTUMWJG+QytmeEUULwhlGKTCxdm4Q8S9/bnNN9GF26GR253h/u5RUEWaYkR0WclW3AcA==
+"@iconify-json/lucide@^1.2.166":
+  version "1.2.166"
+  resolved "https://registry.yarnpkg.com/@iconify-json/lucide/-/lucide-1.2.166.tgz#05047ca9767b967c51dfb9926dab75db210bac77"
+  integrity sha512-PTGV6/FqmU+9aNHZJpsSnoNqFgOa65B3q2M4zdjWMyoVKi0FhxPev268OeK2jpWDLYM2cfdxIEsAVBYRDIt6Qg==
   dependencies:
     "@iconify/types" "*"
 
