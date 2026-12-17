@@ -223,8 +223,8 @@ importers:
         specifier: ^10
         version: 10.1.1(postcss@8.5.35)
       emoji-picker-element:
-        specifier: 1.12.1
-        version: 1.12.1
+        specifier: 1.30.2
+        version: 1.30.2
       frappe-types:
         specifier: ^16.8.0
         version: 16.8.0
@@ -1460,6 +1460,9 @@ packages:
 
   emoji-picker-element@1.12.1:
     resolution: {integrity: sha512-F9AY/re8uqZmBcCXLHLGvyy7fxuMQdZl9R8OToLRH8Vnns+WMX8RYUbI2nSJklzl5+82qzpYWeus1/puDepWcQ==}
+
+  emoji-picker-element@1.30.2:
+    resolution: {integrity: sha512-NbFJJOV/wQW57PO1FlaucPL6jtNXbJ97qP5j8nLMFFUoMyZgNmDW778oLg0xo3ufc30GhzmCtGYkkPZdy03xWA==}
 
   engine.io-client@6.6.4:
     resolution: {integrity: sha512-+kjUJnZGwzewFDw951CDWcwj35vMNf2fcj7xQWOctq1F2i1jkDdVvdFG9kM/BEChymCH36KgjnW0NsL58JYRxw==}
@@ -3478,6 +3481,8 @@ snapshots:
   electron-to-chromium@1.5.492: {}
 
   emoji-picker-element@1.12.1: {}
+
+  emoji-picker-element@1.30.2: {}
 
   engine.io-client@6.6.4:
     dependencies:
