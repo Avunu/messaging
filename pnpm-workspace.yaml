@@ -1,0 +1,7 @@
+# pnpm 12 runs a dependency's install script only when it is allowed here. vue-demi's postinstall
+# switches its entry points to the installed Vue 3, which the app needs at run time.
+# @parcel/watcher's install script builds from source only when npm_config_build_from_source is
+# set; its prebuilt binary is an installed optional dependency, so skipping the script changes nothing.
+allowBuilds:
+  vue-demi: true
+  "@parcel/watcher": false
