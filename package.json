@@ -38,7 +38,7 @@
 		"cssnano": "^10",
 		"emoji-picker-element": "1.12.1",
 		"frappe-types": "^16.8.0",
-		"micromark": "^3.2.0",
+		"micromark": "^4.0.3",
 		"micromark-extension-gfm": "^2.0.3",
 		"oxfmt": "^0.82.0",
 		"oxlint": "^1.97.0",
