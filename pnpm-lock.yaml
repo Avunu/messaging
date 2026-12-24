@@ -187,7 +187,7 @@ importers:
     dependencies:
       frappe-ui:
         specifier: ^1.3.0
-        version: 1.3.0(@vue/compiler-dom@3.5.48)(rolldown@1.5.1)(tailwindcss@3.4.19)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue-router@5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2)))(vue@3.5.48(typescript@7.0.2))
+        version: 1.3.0(@vue/compiler-dom@3.5.48)(rolldown@1.5.1)(tailwindcss@3.4.19)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue-router@5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2)))(vue@3.5.48(typescript@7.0.2))
       vue:
         specifier: ^3.5.48
         version: 3.5.48(typescript@7.0.2)
@@ -212,7 +212,7 @@ importers:
         version: 26.6.12
       '@vitejs/plugin-vue':
         specifier: ^6.1.2
-        version: 6.1.2(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))
+        version: 6.1.2(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))
       '@vue/compiler-sfc':
         specifier: ^3.5.48
         version: 3.5.48
@@ -260,13 +260,13 @@ importers:
         version: typescript@5.9.3
       unplugin-icons:
         specifier: ^24.0.1
-        version: 24.0.1(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))
+        version: 24.0.1(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))
       vite:
-        specifier: ^8.4.4
-        version: 8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
+        specifier: ^8.4.5
+        version: 8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
       vue-router:
         specifier: ^5.7.6
-        version: 5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))
+        version: 5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))
       vue-tsc:
         specifier: ^3.4.4
         version: 3.4.4(typescript@7.0.2)
@@ -2378,8 +2378,8 @@ packages:
     engines: {node: '>=8'}
     hasBin: true
 
-  vite@8.4.4:
-    resolution: {integrity: sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==}
+  vite@8.4.5:
+    resolution: {integrity: sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -3210,10 +3210,10 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@vitejs/plugin-vue@6.1.2(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))':
+  '@vitejs/plugin-vue@6.1.2(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))':
     dependencies:
       '@rolldown/pluginutils': 1.1.2
-      vite: 8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
+      vite: 8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
       vue: 3.5.48(typescript@7.0.2)
 
   '@volar/language-core@2.4.35':
@@ -3548,7 +3548,7 @@ snapshots:
     dependencies:
       '@types/jquery': 3.5.34
 
-  frappe-ui@1.3.0(@vue/compiler-dom@3.5.48)(rolldown@1.5.1)(tailwindcss@3.4.19)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue-router@5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2)))(vue@3.5.48(typescript@7.0.2)):
+  frappe-ui@1.3.0(@vue/compiler-dom@3.5.48)(rolldown@1.5.1)(tailwindcss@3.4.19)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue-router@5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2)))(vue@3.5.48(typescript@7.0.2)):
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/commands': 6.11.1
@@ -3609,13 +3609,13 @@ snapshots:
       typescript: 5.9.3
       unplugin-auto-import: 19.3.0(@vueuse/core@14.2.1(vue@3.5.48(typescript@7.0.2)))
       unplugin-icons: 22.5.0(@vue/compiler-sfc@3.5.48)
-      unplugin-vue-components: 32.1.0(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))
+      unplugin-vue-components: 32.1.0(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))
       vue: 3.5.48(typescript@7.0.2)
-      vue-router: 5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))
+      vue-router: 5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2))
       vue-sonner: 2.0.9
     optionalDependencies:
       '@vue/compiler-dom': 3.5.48
-      vite: 8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
+      vite: 8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@nuxt/kit'
@@ -4466,13 +4466,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  unplugin-icons@24.0.1(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)):
+  unplugin-icons@24.0.1(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)):
     dependencies:
       '@antfu/install-pkg': 1.1.0
       '@iconify/utils': 3.1.7
       local-pkg: 1.2.1
       obug: 2.2.1
-      unplugin: 3.7.0(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))
+      unplugin: 3.7.0(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))
     optionalDependencies:
       '@vue/compiler-sfc': 3.5.48
     transitivePeerDependencies:
@@ -4497,7 +4497,7 @@ snapshots:
       pathe: 2.0.3
       picomatch: 4.0.7
 
-  unplugin-vue-components@32.1.0(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2)):
+  unplugin-vue-components@32.1.0(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2)):
     dependencies:
       chokidar: 5.0.0
       local-pkg: 1.2.1
@@ -4506,7 +4506,7 @@ snapshots:
       obug: 2.2.1
       picomatch: 4.0.7
       tinyglobby: 0.2.17
-      unplugin: 3.7.0(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))
+      unplugin: 3.7.0(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))
       unplugin-utils: 0.3.2
       vue: 3.5.48(typescript@7.0.2)
     transitivePeerDependencies:
@@ -4528,7 +4528,7 @@ snapshots:
       picomatch: 4.0.7
       webpack-virtual-modules: 0.6.2
 
-  unplugin@3.7.0(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)):
+  unplugin@3.7.0(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@rolldown/pluginutils': 1.1.1
@@ -4536,7 +4536,7 @@ snapshots:
       webpack-virtual-modules: 0.6.2
     optionalDependencies:
       rolldown: 1.5.1
-      vite: 8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
+      vite: 8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
 
   update-browserslist-db@1.4.0(browserslist@4.29.6):
     dependencies:
@@ -4553,7 +4553,7 @@ snapshots:
       kleur: 4.1.5
       sade: 1.8.1
 
-  vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0):
+  vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -4592,7 +4592,7 @@ snapshots:
     dependencies:
       vue: 3.5.48(typescript@7.0.2)
 
-  vue-router@5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2)):
+  vue-router@5.7.6(@vue/compiler-sfc@3.5.48)(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))(vue@3.5.48(typescript@7.0.2)):
     dependencies:
       '@vue-macros/common': 3.1.4(vue@3.5.48(typescript@7.0.2))
       '@vue/devtools-api': 8.2.1
@@ -4607,12 +4607,12 @@ snapshots:
       picomatch: 4.0.7
       scule: 1.3.0
       tinyglobby: 0.2.17
-      unplugin: 3.7.0(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))
+      unplugin: 3.7.0(rolldown@1.5.1)(vite@8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0))
       unplugin-utils: 0.3.2
       vue: 3.5.48(typescript@7.0.2)
     optionalDependencies:
       '@vue/compiler-sfc': 3.5.48
-      vite: 8.4.4(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
+      vite: 8.4.5(@types/node@26.6.12)(jiti@1.21.7)(sass@2.2.0)
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rsbuild/core'
