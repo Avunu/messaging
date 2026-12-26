@@ -1,5 +1,13 @@
 # Changelog
 
+## [16.1.1](https://github.com/Avunu/messaging/compare/v16.1.0...v16.1.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([#117](https://github.com/Avunu/messaging/issues/117)) ([17c5b72](https://github.com/Avunu/messaging/commit/17c5b7237c555c60c8046629e4b2cf22b5c09936))
+* **deps:** bump vue from 3.5.47 to 3.5.48 in the production group ([#118](https://github.com/Avunu/messaging/issues/118)) ([bb3276b](https://github.com/Avunu/messaging/commit/bb3276b339f71c3fed3459ff3e048afd0c61ab08))
+
 ## [16.1.0](https://github.com/Avunu/messaging/compare/v16.0.0...v16.1.0) (2026-11-21)
 
 
