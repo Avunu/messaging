@@ -188,11 +188,11 @@
     "frappe": {
       "flake": false,
       "locked": {
-        "lastModified": 1794313943,
-        "narHash": "sha256-pJn1C03ApOe+U/IHVUwt+pscoj1wz7wMCiGPhqaOtCU=",
+        "lastModified": 1797933706,
+        "narHash": "sha256-BXOLJnD81KnhxojkeiRru2zjDS7Gs9d8Y+gZWpiVDnw=",
         "owner": "frappe",
         "repo": "frappe",
-        "rev": "49789a1711d4dde2be9c6888efe35651465f4b64",
+        "rev": "1e59ebb8121933131de8bea83d58e8e6c80ac43b",
         "type": "github"
       },
       "original": {
@@ -359,11 +359,11 @@
     "newsletter": {
       "flake": false,
       "locked": {
-        "lastModified": 1792077024,
-        "narHash": "sha256-dnZFXBVpn1RgVgN1sacW416MH7Ybvc7a/+8m9xDHvAY=",
+        "lastModified": 1797878050,
+        "narHash": "sha256-T68lYSUtO8ELSsqUpN31g7jVSo+KYfaQ4QNA5G07XcE=",
         "owner": "frappe",
         "repo": "newsletter",
-        "rev": "642986c77f5bc55d49b2df45218de3ccdc7bd1db",
+        "rev": "b7125a89722d25895d2b5012112194dd103bb6c9",
         "type": "github"
       },
       "original": {
@@ -543,11 +543,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1796840808,
-        "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
+        "lastModified": 1798133650,
+        "narHash": "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+        "rev": "cdaea047fcab9e534ffff5011e32872ec500665d",
         "type": "github"
       },
       "original": {
