@@ -359,11 +359,11 @@
     "newsletter": {
       "flake": false,
       "locked": {
-        "lastModified": 1792077024,
-        "narHash": "sha256-dnZFXBVpn1RgVgN1sacW416MH7Ybvc7a/+8m9xDHvAY=",
+        "lastModified": 1797878050,
+        "narHash": "sha256-T68lYSUtO8ELSsqUpN31g7jVSo+KYfaQ4QNA5G07XcE=",
         "owner": "frappe",
         "repo": "newsletter",
-        "rev": "642986c77f5bc55d49b2df45218de3ccdc7bd1db",
+        "rev": "b7125a89722d25895d2b5012112194dd103bb6c9",
         "type": "github"
       },
       "original": {
