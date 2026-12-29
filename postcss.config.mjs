@@ -1,10 +1,16 @@
 // PostCSS config for Tailwind CSS processing
 // Scopes all Tailwind output under .messaging-chat-root to avoid polluting Frappe desk styles
-import tailwindcss from "tailwindcss";
+import { createRequire } from "node:module";
 import tailwindcssNesting from "@tailwindcss/nesting";
 import postcssPrefixSelector from "postcss-prefix-selector";
 import autoprefixer from "autoprefixer";
 import cssnano from "cssnano";
+
+// Tailwind is frappe-ui's peer dependency (tailwindcss >=3.4.2 <4), not a direct one of this app,
+// so resolve its PostCSS plugin from frappe-ui's own install. frappe-ui's preset (tailwind.config.js)
+// is resolved the same way.
+const requireFromFrappeUI = createRequire(import.meta.resolve("frappe-ui"));
+const tailwindcss = requireFromFrappeUI("tailwindcss");
 
 export default {
 	plugins: [
