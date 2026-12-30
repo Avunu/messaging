@@ -35,7 +35,7 @@
 		"autoprefixer": "^10",
 		"cssnano": "^10",
 		"emoji-picker-element": "1.30.2",
-		"frappe-types": "^16.8.0",
+		"frappe-types": "^16.9.0",
 		"micromark": "^4.0.3",
 		"micromark-extension-gfm": "^3.0.0",
 		"oxfmt": "^0.84.0",
