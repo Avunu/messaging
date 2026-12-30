@@ -220,8 +220,8 @@ importers:
         specifier: 1.30.2
         version: 1.30.2
       frappe-types:
-        specifier: ^16.8.0
-        version: 16.8.0
+        specifier: ^16.9.0
+        version: 16.9.0
       micromark:
         specifier: ^4.0.3
         version: 4.0.3
@@ -1473,8 +1473,8 @@ packages:
   fraction.js@5.3.4:
     resolution: {integrity: sha512-1X1NTtiJphryn/uLQz3whtY6jK3fTqoE3ohKs0tT+Ujr1W59oopxmoEh7Lu5p6vBaPbgoM0bzveAW4Qi5RyWDQ==}
 
-  frappe-types@16.8.0:
-    resolution: {integrity: sha512-jmvbmCSehMTNirbRcWfmacSSVXd682tpWuBb04CMq+zmrVaRtXJXPxcs+MbCfP9KGmWlN2YYkgGo0diD0m+Kng==}
+  frappe-types@16.9.0:
+    resolution: {integrity: sha512-VEuyh3/RTcwtWrSPFPuy6qIebCGd0SvRjIG/nLVJCbS5x82YvmQBbS8PIkMiynKuTPAwkVOWMhefgbUiLSh//w==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -3519,7 +3519,7 @@ snapshots:
 
   fraction.js@5.3.4: {}
 
-  frappe-types@16.8.0:
+  frappe-types@16.9.0:
     dependencies:
       '@types/jquery': 3.5.34
 
