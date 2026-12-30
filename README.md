@@ -134,7 +134,7 @@ Everything is in **Messaging Settings**:
 
 - Documentation: [docs.avunu.net/messaging/](https://docs.avunu.net/messaging/)
 - Bug reports and questions: [GitHub issues](https://github.com/Avunu/messaging/issues)
-- E-mail: <mail@avu.nu>
+- E-mail: <mail@avunu.net>
 
 <!-- frappe-nix:end support -->
 
