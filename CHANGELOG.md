@@ -1,5 +1,21 @@
 # Changelog
 
+## [16.2.0](https://github.com/Avunu/messaging/compare/v16.1.0...v16.2.0) (2026-12-31)
+
+
+### Features
+
+* rebuild chat, add Contact Spreadsheet and group member editor ([#141](https://github.com/Avunu/messaging/issues/141)) ([22ab0ef](https://github.com/Avunu/messaging/commit/22ab0ef3928a5eb85ff96bad2eea9cee918de9a5))
+
+
+### Bug Fixes
+
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([#117](https://github.com/Avunu/messaging/issues/117)) ([17c5b72](https://github.com/Avunu/messaging/commit/17c5b7237c555c60c8046629e4b2cf22b5c09936))
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([#127](https://github.com/Avunu/messaging/issues/127)) ([e17875d](https://github.com/Avunu/messaging/commit/e17875d70c3b05c032c2fdd1da502e3fb8d2e5c3))
+* **deps:** bump https://github.com/agritheory/test_utils ([#131](https://github.com/Avunu/messaging/issues/131)) ([77e680a](https://github.com/Avunu/messaging/commit/77e680a48a402478942b1e86edfcf67359b0c0fd))
+* **deps:** bump the newsletter flake input and hold frappe ([#134](https://github.com/Avunu/messaging/issues/134)) ([00c512d](https://github.com/Avunu/messaging/commit/00c512dac2f5d8429bab3de8e25b05674a590351))
+* **deps:** bump vue from 3.5.47 to 3.5.48 in the production group ([#118](https://github.com/Avunu/messaging/issues/118)) ([bb3276b](https://github.com/Avunu/messaging/commit/bb3276b339f71c3fed3459ff3e048afd0c61ab08))
+
 ## [16.1.0](https://github.com/Avunu/messaging/compare/v16.0.0...v16.1.0) (2026-11-21)
 
 
