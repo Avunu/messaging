@@ -114,13 +114,9 @@ def message_files(communication: str) -> list[MessageFile]:
 	return files
 
 
-def signed_link(file: File) -> str:
-	"""A link that serves this file to anyone who has it, for LINK_SECONDS."""
-	params = get_signed_params({"file": file.name, "expires": int(time.time()) + LINK_SECONDS})
-	return get_url(f"/api/method/{download.__module__}.{download.__name__}?{params}")
-
-
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+# Twilio has no session. `verify_request` takes only a signed link, and no request with a body, which
+# could name another file.
+@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
 def download(file: str, expires: int) -> None:
 	"""
 	Serve a file to the holder of a `signed_link`, as Twilio is when it sends a file by text message.
@@ -144,3 +140,9 @@ def download(file: str, expires: int) -> None:
 			"display_content_as": "attachment",
 		}
 	)
+
+
+def signed_link(file: File) -> str:
+	"""A link that serves this file to anyone who has it, for LINK_SECONDS."""
+	params = get_signed_params({"file": file.name, "expires": int(time.time()) + LINK_SECONDS})
+	return get_url(f"/api/method/{download.__module__}.{download.__name__}?{params}")

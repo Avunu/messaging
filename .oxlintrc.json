@@ -66,9 +66,11 @@
 				"messaging/messaging/doctype/messaging_group/messaging_group.js",
 				"messaging/messaging/doctype/messaging_group/messaging_group_list.js",
 				"messaging/messaging/doctype/messaging_settings/messaging_settings.js",
+				"messaging/messaging/report/contact_spreadsheet/contact_spreadsheet.js",
 				"messaging/public/js/communication.js",
 				"messaging/public/js/contact.js",
-				"messaging/public/js/contact_list.js"
+				"messaging/public/js/contact_list.js",
+				"messaging/public/js/group_members.js"
 			],
 			"globals": {
 				"$": "readonly",

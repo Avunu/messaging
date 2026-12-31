@@ -74,7 +74,8 @@ export default {
 			route: "/desk/messaging-group/Volunteers",
 			alt: "The Volunteers Messaging Group with its members editor: search, status filter and each member's address and number",
 			// The editor is an island, inside a shadow root of its own.
-			waitForFn: "[...document.querySelectorAll('.frappe-control[data-fieldname=messaging_members_html] *')].some((el) => el.shadowRoot?.textContent.includes('dana.whitfield@example.com'))",
+			waitForFn:
+				"[...document.querySelectorAll('.frappe-control[data-fieldname=messaging_members_html] *')].some((el) => el.shadowRoot?.textContent.includes('dana.whitfield@example.com'))",
 			actions: [{ wait: 800 }],
 			mask: [".frappe-timestamp"],
 			readme: "feature",

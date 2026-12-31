@@ -312,6 +312,8 @@ class TestChanges(ChatTestCase):
 		self.assertEqual(frappe.local.response["filename"], uploaded.file_name)
 		# A changed link serves nothing, and neither does one whose time is up.
 		self.assertFalse(self.fetch(query.replace("file=", "file=x"), args))
+		# Frappe reads arguments from a body too, which the signature does not cover.
+		self.assertFalse(self.fetch(query, args, data={"file": "another"}))
 		with (
 			patch(
 				"messaging.messaging.api.chat.attachments.time.time", return_value=int(args["expires"]) + 1
@@ -320,10 +322,10 @@ class TestChanges(ChatTestCase):
 		):
 			self.fetch(query, args)
 
-	def fetch(self, query: str, args: dict[str, str]) -> bool:
+	def fetch(self, query: str, args: dict[str, str], data: dict[str, str] | None = None) -> bool:
 		"""Request `download` as a guest. Returns whether it served a file."""
 		frappe.local.response = frappe._dict()
-		request = EnvironBuilder(path="/api/method/download", query_string=query).get_request()
+		request = EnvironBuilder(path="/api/method/download", query_string=query, data=data).get_request()
 		with as_user("Guest"), patch.object(frappe.local, "request", request, create=True):
 			attachments.download(file=args["file"], expires=int(args["expires"]))
 		return "filecontent" in frappe.local.response

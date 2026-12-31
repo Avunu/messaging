@@ -93,35 +93,6 @@ def _total(doctype: str, name: str) -> int:
 	return frappe.db.count("Messaging Group Member", {"parent": name})
 
 
-@frappe.whitelist()
-def get_members(
-	doctype: GroupDoctype,
-	name: str,
-	search: str = "",
-	status: MemberStatus = "All",
-	start: int = 0,
-	page_length: int = 20,
-) -> MembersResponse:
-	"""
-	One page of a group's members.
-
-	Args:
-		doctype: The group's DocType
-		name: The group
-		search: Text to find in a member's name, address, number or company
-		status: List only members who are, or are not, unsubscribed
-		start: How many members to skip
-		page_length: How many to return, at most MAX_PAGE
-
-	Returns:
-		The members and the group's counts
-	"""
-	_check(doctype, name, "read")
-	limits = {"offset": cint(start), "limit": min(cint(page_length) or 20, MAX_PAGE)}
-	list_members = _email_group_members if doctype == EMAIL_GROUP else _messaging_group_members
-	return list_members(name, search.strip(), status, limits)
-
-
 def _email_group_members(
 	name: str, search: str, status: MemberStatus, limits: dict[str, int]
 ) -> MembersResponse:
@@ -219,6 +190,35 @@ def _messaging_group_members(
 
 
 @frappe.whitelist()
+def get_members(
+	doctype: GroupDoctype,
+	name: str,
+	search: str = "",
+	status: MemberStatus = "All",
+	start: int = 0,
+	page_length: int = 20,
+) -> MembersResponse:
+	"""
+	One page of a group's members.
+
+	Args:
+		doctype: The group's DocType
+		name: The group
+		search: Text to find in a member's name, address, number or company
+		status: List only members who are, or are not, unsubscribed
+		start: How many members to skip
+		page_length: How many to return, at most MAX_PAGE
+
+	Returns:
+		The members and the group's counts
+	"""
+	_check(doctype, name, "read")
+	limits = {"offset": cint(start), "limit": min(cint(page_length) or 20, MAX_PAGE)}
+	list_members = _email_group_members if doctype == EMAIL_GROUP else _messaging_group_members
+	return list_members(name, search.strip(), status, limits)
+
+
+@frappe.whitelist()
 def search_contacts(doctype: GroupDoctype, name: str, txt: str) -> list[Member]:
 	"""
 	Contacts to offer for a group: the ones that match `txt` and are not in it yet.
@@ -275,31 +275,6 @@ def _addresses(text: str) -> tuple[list[str], list[str]]:
 		else:
 			invalid.append(part)
 	return list(valid), invalid
-
-
-@frappe.whitelist(methods=["POST"])
-def add_members(
-	doctype: GroupDoctype, name: str, contacts: str | list[str] | None = None, emails: str = ""
-) -> ChangeResponse:
-	"""
-	Add contacts and pasted addresses to a group.
-
-	Args:
-		doctype: The group's DocType
-		name: The group
-		contacts: Contact names, as a list or JSON
-		emails: Addresses, separated by commas, semicolons or lines. A Messaging Group holds
-			contacts, so each address there adds the contact it belongs to
-
-	Returns:
-		How many were added, how many were in the group already, and what was not recognised
-	"""
-	_check(doctype, name, "write")
-	chosen = _readable_contacts({"name": ("in", _as_list(contacts))}, limit=0)
-	addresses, unknown = _addresses(emails)
-	if doctype == EMAIL_GROUP:
-		return _add_to_email_group(name, chosen, addresses, unknown)
-	return _add_to_messaging_group(name, chosen, addresses, unknown)
 
 
 def _add_to_email_group(
@@ -375,6 +350,38 @@ def _add_to_messaging_group(
 
 
 @frappe.whitelist(methods=["POST"])
+def add_members(
+	doctype: GroupDoctype, name: str, contacts: str | list[str] | None = None, emails: str = ""
+) -> ChangeResponse:
+	"""
+	Add contacts and pasted addresses to a group.
+
+	Args:
+		doctype: The group's DocType
+		name: The group
+		contacts: Contact names, as a list or JSON
+		emails: Addresses, separated by commas, semicolons or lines. A Messaging Group holds
+			contacts, so each address there adds the contact it belongs to
+
+	Returns:
+		How many were added, how many were in the group already, and what was not recognised
+	"""
+	_check(doctype, name, "write")
+	chosen = _readable_contacts({"name": ("in", _as_list(contacts))}, limit=0)
+	addresses, unknown = _addresses(emails)
+	if doctype == EMAIL_GROUP:
+		return _add_to_email_group(name, chosen, addresses, unknown)
+	return _add_to_messaging_group(name, chosen, addresses, unknown)
+
+
+def _own_email_members(name: str, ids: set[str]) -> list[str]:
+	"""The ones of `ids` that are members of this Email Group, and not of another."""
+	return frappe.get_all(
+		"Email Group Member", filters={"email_group": name, "name": ("in", list(ids))}, pluck="name"
+	)
+
+
+@frappe.whitelist(methods=["POST"])
 def remove_members(doctype: GroupDoctype, name: str, ids: str | list[str]) -> ChangeResponse:
 	"""
 	Take members out of a group. Their contacts stay.
@@ -404,13 +411,6 @@ def remove_members(doctype: GroupDoctype, name: str, ids: str | list[str]) -> Ch
 			group.save()
 
 	return {"changed": removed, "skipped": 0, "unknown": [], "total": _total(doctype, name)}
-
-
-def _own_email_members(name: str, ids: set[str]) -> list[str]:
-	"""The ones of `ids` that are members of this Email Group, and not of another."""
-	return frappe.get_all(
-		"Email Group Member", filters={"email_group": name, "name": ("in", list(ids))}, pluck="name"
-	)
 
 
 @frappe.whitelist(methods=["POST"])

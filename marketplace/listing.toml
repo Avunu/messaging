@@ -8,3 +8,7 @@ categories = ["Communication", "Marketing"]
 website = "https://avunu.net/open-source/messaging/"
 documentation = "https://docs.avunu.net/messaging/"
 apps_screen = true
+
+[apps_screen_entry]
+route = "/desk/messaging"
+has_permission = "messaging.apps_screen.has_permission"
