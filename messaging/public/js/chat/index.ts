@@ -5,7 +5,7 @@
  * Chat module exports.
  *
  * This module provides a chat-like messaging interface for Frappe Communications,
- * built with vue-advanced-chat.
+ * built with @advanced-chat/components.
  *
  * - bundle.ts: Main Vite entry point with Frappe integration (ChatView, ChatViewSelect)
  * - index.ts: Re-exports for module consumers

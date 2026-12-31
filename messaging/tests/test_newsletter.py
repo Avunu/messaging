@@ -9,7 +9,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.classes import IntegrationTestCase
 
-from messaging.messaging.custom.newsletter import Newsletter
+from messaging.messaging.custom.newsletter import Newsletter, merge_tags
 from messaging.tests.utils import make_contact
 
 
@@ -57,6 +57,16 @@ class TestNewsletterMergeTags(IntegrationTestCase):
 		self.assertIn(
 			"<b>stranger</b>", raw.get_message(contact=raw._get_default_contact("stranger@example.com"))
 		)
+
+	def test_every_offered_merge_tag_is_one_the_message_fills(self) -> None:
+		tags = merge_tags({})
+		self.assertIn({"value": "first_name", "label": "First Name", "group": "Recipient"}, tags)
+		doc = self.newsletter(message="".join(f"[{{{{ {tag['value']} }}}}]" for tag in tags))
+		filled = {**dict.fromkeys(doc._get_default_contact(""), "filled")}
+		html = doc.get_message(contact=filled)
+		self.assertEqual(html.count("[filled]"), len(filled))
+		self.assertIn("[Spring news]", html)
+		self.assertIn("[news@example.com]", html)
 
 	def test_recipient_data_is_a_value_never_a_template(self) -> None:
 		# A contact can be created from an inbound email or a web form, so its fields are not

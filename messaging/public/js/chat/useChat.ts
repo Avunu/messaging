@@ -1,458 +1,331 @@
-// Copyright (c) 2025, Avunu LLC
-// License: MIT. See license.txt
+// Copyright (c) 2026, Avunu LLC and contributors
+// For license information, please see license.txt
 
-/**
- * Composable for managing chat state and interactions.
- * Provides reactive state management for the chat interface.
- */
+/** The chat's state, and what loads and changes it. */
 
-import { ref, computed, watch, type Ref, type ComputedRef } from "vue";
-import type {
-	CurrentUser,
-	Room,
-	Message,
-	CommunicationMedium,
-	FetchMessagesEvent,
-	SendMessageEvent,
-	MessageFile,
-} from "./types";
+import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from "vue";
 import {
+	actOnRoom,
+	deleteMessage,
 	getCurrentUser,
-	getRooms,
 	getMessages,
-	sendMessage,
-	markMessagesSeen,
+	getRooms,
 	getUnreadCount,
-	uploadFile,
+	markMessagesSeen,
+	sendMessage,
+	type RoomEndpoint,
 } from "./api";
+import type {
+	ActionResponse,
+	CommunicationMedium,
+	CurrentUser,
+	Message,
+	Room,
+	RoomFolder,
+	SendMessageEvent,
+} from "./types";
+
+const ROOMS_PER_PAGE = 20;
+const MESSAGES_PER_PAGE = 50;
+const SEARCH_DELAY = 300;
 
 export interface UseChatReturn {
-	// State
 	currentUser: Ref<CurrentUser | null>;
 	rooms: Ref<Room[]>;
-	currentRoom: Ref<Room | null>;
+	currentRoom: ComputedRef<Room | null>;
 	messages: Ref<Message[]>;
 	loadingRooms: Ref<boolean>;
 	loadingMessages: Ref<boolean>;
 	roomsLoaded: Ref<boolean>;
 	messagesLoaded: Ref<boolean>;
-	error: Ref<string | null>;
-	searchQuery: Ref<string>;
-	mediumFilter: Ref<CommunicationMedium | "All">;
+	search: Ref<string>;
+	medium: Ref<CommunicationMedium | "All">;
+	folder: Ref<RoomFolder>;
 	unreadCount: Ref<number>;
 
-	// Computed
-	filteredRooms: ComputedRef<Room[]>;
-	currentRoomId: ComputedRef<string>;
-
-	// Actions
 	initialize: () => Promise<void>;
-	fetchRooms: (reset?: boolean) => Promise<void>;
-	fetchMessages: (event: FetchMessagesEvent) => Promise<void>;
-	handleSendMessage: (event: SendMessageEvent) => Promise<void>;
-	selectRoom: (room: Room) => void;
-	setSearchQuery: (query: string) => void;
-	setMediumFilter: (medium: CommunicationMedium | "All") => void;
-	handleUploadFile: (file: File) => Promise<MessageFile>;
-	refreshUnreadCount: () => Promise<void>;
-	removeRoom: (roomId: string) => void;
+	fetchMoreRooms: () => Promise<void>;
+	openRoom: (roomId: string) => Promise<void>;
+	fetchOlderMessages: () => Promise<void>;
+	send: (event: SendMessageEvent) => Promise<boolean>;
+	markRead: (roomId: string) => Promise<void>;
+	markUnread: (roomId: string) => Promise<ActionResponse>;
+	/** Runs an action that takes the room out of the folder on screen. */
+	moveRoom: (endpoint: RoomEndpoint, roomId: string) => Promise<ActionResponse>;
+	removeMessage: (name: string) => Promise<ActionResponse>;
+}
+
+/** The new_communication payload notify_new_communication (api/chat/api.py) publishes. */
+interface NewCommunication {
+	phone_no?: string;
+	sender?: string;
+	recipients?: string;
+	communication_medium?: string;
+	sent_or_received?: string;
+}
+
+/** The room a new Communication belongs to, as room_identifier (api/chat/helpers.py) decides it. */
+export function roomIdOf(comm: NewCommunication): string {
+	const medium = comm.communication_medium || "Email";
+	if (medium === "SMS" || medium === "Phone") return `${medium}:${comm.phone_no ?? ""}`;
+	if (comm.sent_or_received === "Received") return `${medium}:${comm.sender ?? ""}`;
+	return `${medium}:${comm.recipients?.split(",")[0]?.trim() ?? ""}`;
+}
+
+/** The rooms of `first` in its order, then the ones of `rest` it does not name. */
+export function mergeRooms(first: Room[], rest: Room[]): Room[] {
+	const seen = new Set(first.map((room) => room.roomId));
+	return [...first, ...rest.filter((room) => !seen.has(room.roomId))];
 }
 
 export function useChat(): UseChatReturn {
-	// State
 	const currentUser = ref<CurrentUser | null>(null);
 	const rooms = ref<Room[]>([]);
-	const currentRoom = ref<Room | null>(null);
+	/** Kept apart from `rooms`, so a search that leaves the open conversation out does not close it. */
+	const openedRoom = ref<Room | null>(null);
 	const messages = ref<Message[]>([]);
 	const loadingRooms = ref(false);
 	const loadingMessages = ref(false);
 	const roomsLoaded = ref(false);
 	const messagesLoaded = ref(false);
-	const error = ref<string | null>(null);
-	const searchQuery = ref("");
-	const mediumFilter = ref<CommunicationMedium | "All">("All");
+	const search = ref("");
+	const medium = ref<CommunicationMedium | "All">("All");
+	const folder = ref<RoomFolder>("Inbox");
 	const unreadCount = ref(0);
 
-	// Pagination state
-	const roomsPage = ref(1);
-	const messagesPage = ref(1);
-	// Separate guard for "load more" appends so we don't block on loadingRooms
-	let fetchingMoreRooms = false;
+	let roomsPage = 0;
+	let messagesPage = 0;
+	let fetchingRooms = false;
+	// What was asked for last: a slower answer to an earlier question is dropped.
+	let roomsRequest = 0;
+	let messagesRequest = 0;
 
-	// Computed
-	const filteredRooms = computed(() => {
-		let filtered = rooms.value;
-
-		if (searchQuery.value) {
-			// Fuzzy local filter: split query into tokens, each token must match
-			// at least one searchable field on the room
-			const tokens = searchQuery.value
-				.toLowerCase()
-				.split(/\s+/)
-				.filter((t) => t.length > 0);
-
-			if (tokens.length > 0) {
-				filtered = filtered.filter((room) => {
-					const haystack = [room.roomName, room.lastMessage?.content, room.roomId]
-						.filter(Boolean)
-						.join(" ")
-						.toLowerCase();
-
-					return tokens.every((token) => haystack.includes(token));
-				});
-			}
-		}
-
-		if (mediumFilter.value !== "All") {
-			filtered = filtered.filter((room) => room.communicationMedium === mediumFilter.value);
-		}
-
-		return filtered;
+	const currentRoom = computed(() => {
+		const opened = openedRoom.value;
+		return rooms.value.find((room) => room.roomId === opened?.roomId) ?? opened;
 	});
 
-	const currentRoomId = computed(() => currentRoom.value?.roomId ?? "");
+	const queryRooms = (page: number) =>
+		getRooms({
+			page,
+			limit: ROOMS_PER_PAGE,
+			search: search.value,
+			medium: medium.value,
+			folder: folder.value,
+		});
 
-	// Actions
-	async function initialize(): Promise<void> {
+	/** Load the first page over again. The list stays on screen meanwhile, unless it is empty. */
+	async function reloadRooms(): Promise<void> {
+		const request = ++roomsRequest;
+		loadingRooms.value = rooms.value.length === 0;
 		try {
-			error.value = null;
-			currentUser.value = await getCurrentUser();
-			await fetchRooms(true);
-			await refreshUnreadCount();
-
-			// Set up realtime listeners for new messages
-			setupRealtimeListeners();
-		} catch (err) {
-			error.value = err instanceof Error ? err.message : "Failed to initialize";
-			console.error("Chat initialization failed:", err);
-		}
-	}
-
-	async function fetchRooms(reset = false): Promise<void> {
-		// Prevent concurrent fetches — use separate guards for reset vs. append
-		if (reset && loadingRooms.value) return;
-		if (!reset && fetchingMoreRooms) return;
-
-		try {
-			error.value = null;
-
-			if (reset) {
-				// Only set loadingRooms for initial/reset fetches.
-				// This is critical because upstream RoomsList wraps its entire list
-				// in v-if="!loadingRooms" — setting it true destroys the DOM and
-				// kills scroll position. ChatWindow also clears the current room
-				// when loadingRooms becomes true.
-				loadingRooms.value = true;
-				roomsPage.value = 1;
-				rooms.value = [];
-				roomsLoaded.value = false;
-			} else {
-				fetchingMoreRooms = true;
-			}
-
-			const response = await getRooms({
-				page: roomsPage.value,
-				limit: 20,
-				search: searchQuery.value,
-				medium: mediumFilter.value,
-			});
-
-			if (reset) {
-				rooms.value = response.rooms;
-			} else {
-				// Append new rooms, avoiding duplicates by roomId
-				const existingIds = new Set(rooms.value.map((r) => r.roomId));
-				const newRooms = response.rooms.filter((r) => !existingIds.has(r.roomId));
-				if (newRooms.length > 0) {
-					rooms.value = [...rooms.value, ...newRooms];
-				}
-			}
-
+			const response = await queryRooms(1);
+			if (request !== roomsRequest) return;
+			rooms.value = response.rooms;
 			roomsLoaded.value = !response.hasMore;
-			roomsPage.value++;
-		} catch (err) {
-			error.value = err instanceof Error ? err.message : "Failed to fetch rooms";
-			console.error("Failed to fetch rooms:", err);
+			roomsPage = 1;
+		} catch (error) {
+			// frappe.call has shown the server's message; stop the list from asking again.
+			roomsLoaded.value = true;
+			console.error("Failed to fetch rooms:", error);
 		} finally {
-			loadingRooms.value = false;
-			fetchingMoreRooms = false;
+			if (request === roomsRequest) loadingRooms.value = false;
 		}
 	}
 
-	async function fetchMessages(event: FetchMessagesEvent): Promise<void> {
-		if (!event.room || loadingMessages.value) return;
-
-		const reset = event.options?.reset ?? false;
-
+	async function fetchMoreRooms(): Promise<void> {
+		if (fetchingRooms || loadingRooms.value || roomsLoaded.value || !roomsPage) return;
+		const request = roomsRequest;
+		fetchingRooms = true;
 		try {
-			loadingMessages.value = true;
-			error.value = null;
+			const response = await queryRooms(roomsPage + 1);
+			if (request !== roomsRequest) return;
+			rooms.value = mergeRooms(rooms.value, response.rooms);
+			roomsLoaded.value = !response.hasMore;
+			roomsPage++;
+		} catch (error) {
+			roomsLoaded.value = true;
+			console.error("Failed to fetch more rooms:", error);
+		} finally {
+			fetchingRooms = false;
+		}
+	}
 
-			if (reset) {
-				messagesPage.value = 1;
-				messages.value = [];
-				messagesLoaded.value = false;
-			}
-
-			const response = await getMessages({
-				room_id: event.room.roomId,
-				page: messagesPage.value,
-				limit: 50,
-			});
-
-			if (reset) {
-				messages.value = response.messages;
-			} else {
-				// Prepend older messages
-				messages.value = [...response.messages, ...messages.value];
-			}
-
+	async function loadMessages(roomId: string, page: number): Promise<void> {
+		const request = ++messagesRequest;
+		loadingMessages.value = true;
+		try {
+			const response = await getMessages({ room_id: roomId, page, limit: MESSAGES_PER_PAGE });
+			if (request !== messagesRequest) return;
+			messages.value = page === 1 ? response.messages : [...response.messages, ...messages.value];
 			messagesLoaded.value = !response.hasMore;
-			messagesPage.value++;
-
-			// Mark messages as seen
-			if (reset && response.messages.length > 0) {
-				await markMessagesSeen(event.room.roomId);
-				await refreshUnreadCount();
-
-				// Update room's unread count locally
-				const roomIndex = rooms.value.findIndex((r) => r.roomId === event.room.roomId);
-				if (roomIndex !== -1) {
-					rooms.value[roomIndex] = {
-						...rooms.value[roomIndex],
-						unreadCount: 0,
-					};
-				}
-			}
-		} catch (err) {
-			error.value = err instanceof Error ? err.message : "Failed to fetch messages";
-			console.error("Failed to fetch messages:", err);
+			messagesPage = page;
+		} catch (error) {
+			console.error("Failed to fetch messages:", error);
 		} finally {
-			loadingMessages.value = false;
+			if (request === messagesRequest) loadingMessages.value = false;
 		}
 	}
 
-	async function handleSendMessage(data: SendMessageEvent): Promise<void> {
-		// Use roomId from event (more reliable than currentRoom with Web Components)
-		if (!data.roomId || !data.content?.trim()) return;
-
+	/** A room the list does not show: on a later page, in another folder or left out by a filter. */
+	async function lookUpRoom(roomId: string): Promise<Room | undefined> {
 		try {
-			error.value = null;
-
-			// Extract reply_message_id from replyMessage if present
-			// In vue-advanced-chat, replyMessage._id is the message identifier
-			// which in our case is the Communication document name
-			const replyMessageId = data.replyMessage?._id || "";
-
-			const response = await sendMessage({
-				room_id: data.roomId,
-				content: data.content,
-				files: data.files,
-				reply_message_id: replyMessageId,
-			});
-
-			if (response.success && response.message) {
-				// Add message to the list
-				messages.value = [...messages.value, response.message];
-
-				// Update room's last message
-				const roomIndex = rooms.value.findIndex((r) => r.roomId === data.roomId);
-				if (roomIndex !== -1) {
-					const now = new Date();
-					rooms.value[roomIndex] = {
-						...rooms.value[roomIndex],
-						lastMessage: {
-							content: data.content,
-							senderId: currentUser.value?._id ?? "",
-							timestamp: `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear() % 100} ${now.toLocaleTimeString(
-								[],
-								{
-									hour: "numeric",
-									minute: "2-digit",
-									hour12: true,
-								},
-							)}`,
-							saved: true,
-							distributed: false,
-							seen: false,
-						},
-					};
-				}
-			} else if (response.error) {
-				frappe.show_alert({
-					message: response.error,
-					indicator: "red",
-				});
-			}
-		} catch (err) {
-			error.value = err instanceof Error ? err.message : "Failed to send message";
-			console.error("Failed to send message:", err);
-			frappe.show_alert({
-				message: "Failed to send message",
-				indicator: "red",
-			});
+			const address = roomId.slice(roomId.indexOf(":") + 1);
+			const response = await getRooms({ search: address, folder: "All", limit: ROOMS_PER_PAGE });
+			return response.rooms.find((one) => one.roomId === roomId);
+		} catch (error) {
+			console.error("Failed to look up the room:", error);
+			return undefined;
 		}
 	}
 
-	function selectRoom(room: Room): void {
-		currentRoom.value = room;
-		messagesPage.value = 1;
-		messages.value = [];
+	async function openRoom(roomId: string): Promise<void> {
+		const room = rooms.value.find((one) => one.roomId === roomId) ?? (await lookUpRoom(roomId));
+		if (!room) return;
+		if (openedRoom.value?.roomId !== roomId) messages.value = [];
+		openedRoom.value = room;
 		messagesLoaded.value = false;
+		await loadMessages(roomId, 1);
+		if (room.unreadCount) await markRead(roomId);
 	}
 
-	function setSearchQuery(query: string): void {
-		searchQuery.value = query;
-		// Debounced room fetch is handled by watcher
+	async function fetchOlderMessages(): Promise<void> {
+		if (!openedRoom.value || loadingMessages.value || messagesLoaded.value) return;
+		await loadMessages(openedRoom.value.roomId, messagesPage + 1);
 	}
 
-	function setMediumFilter(medium: CommunicationMedium | "All"): void {
-		mediumFilter.value = medium;
-		fetchRooms(true);
-	}
-
-	async function handleUploadFile(file: File): Promise<MessageFile> {
-		return uploadFile(file);
-	}
+	const patchRoom = (roomId: string, patch: Partial<Room>): void => {
+		rooms.value = rooms.value.map((room) => (room.roomId === roomId ? { ...room, ...patch } : room));
+	};
 
 	async function refreshUnreadCount(): Promise<void> {
 		try {
 			unreadCount.value = await getUnreadCount();
-		} catch (err) {
-			console.error("Failed to get unread count:", err);
+		} catch (error) {
+			console.error("Failed to get unread count:", error);
 		}
 	}
 
-	function removeRoom(roomId: string): void {
-		// Remove the room from local state without refetching
-		// This preserves the scroll position in the rooms list
-		rooms.value = rooms.value.filter((r) => r.roomId !== roomId);
-
-		// If the deleted room was the current room, clear the selection
-		if (currentRoom.value?.roomId === roomId) {
-			currentRoom.value = null;
-			messages.value = [];
-		}
+	async function markRead(roomId: string): Promise<void> {
+		await markMessagesSeen(roomId);
+		patchRoom(roomId, { unreadCount: 0 });
+		await refreshUnreadCount();
 	}
 
-	// Watch for search query changes with debounce
-	let searchTimeout: ReturnType<typeof setTimeout> | null = null;
-	watch(searchQuery, () => {
-		if (searchTimeout) clearTimeout(searchTimeout);
-		searchTimeout = setTimeout(() => {
-			// Don't use reset=true for search-triggered fetches because that
-			// sets loadingRooms=true, which destroys/hides the rooms list DOM
-			// (including the search input). Instead, fetch quietly and swap.
-			fetchRoomsQuiet();
-		}, 300);
-	});
+	async function markUnread(roomId: string): Promise<ActionResponse> {
+		const result = await actOnRoom("mark_room_unread", roomId);
+		if (result.success) {
+			patchRoom(roomId, { unreadCount: 1 });
+			await refreshUnreadCount();
+		}
+		return result;
+	}
 
-	/**
-	 * Fetch rooms without setting loadingRooms, so the DOM (search bar,
-	 * room list) stays intact. Replaces the rooms array in-place.
-	 */
-	async function fetchRoomsQuiet(): Promise<void> {
+	async function moveRoom(endpoint: RoomEndpoint, roomId: string): Promise<ActionResponse> {
+		const result = await actOnRoom(endpoint, roomId);
+		if (result.success) {
+			// Taken out here instead of loading the list again, which keeps its scroll position.
+			rooms.value = rooms.value.filter((room) => room.roomId !== roomId);
+			if (openedRoom.value?.roomId === roomId) {
+				openedRoom.value = null;
+				messages.value = [];
+			}
+			await refreshUnreadCount();
+		}
+		return result;
+	}
+
+	async function removeMessage(name: string): Promise<ActionResponse> {
+		const result = await deleteMessage(name);
+		if (result.success) {
+			messages.value = messages.value.filter((message) => message._id !== name);
+			// The list shows each conversation's last message, which may have been this one.
+			await refreshList();
+		}
+		return result;
+	}
+
+	/** Whether the message was stored. When it was not, the user has been told why. */
+	async function send(event: SendMessageEvent): Promise<boolean> {
 		try {
-			error.value = null;
-			roomsPage.value = 1;
-
-			const response = await getRooms({
-				page: roomsPage.value,
-				limit: 20,
-				search: searchQuery.value,
-				medium: mediumFilter.value,
+			const response = await sendMessage({
+				room_id: event.roomId,
+				content: event.content,
+				files: event.files,
+				reply_message_id: event.replyMessage?._id,
 			});
+			if (!response.success || !response.message) {
+				frappe.show_alert({
+					message: response.error || __("Failed to send message"),
+					indicator: "red",
+				});
+				return false;
+			}
+			if (openedRoom.value?.roomId === event.roomId) addMessage(response.message);
+		} catch (error) {
+			console.error("Failed to send message:", error);
+			frappe.show_alert({ message: __("Failed to send message"), indicator: "red" });
+			return false;
+		}
+		await refreshList();
+		return true;
+	}
 
-			rooms.value = response.rooms;
-			roomsLoaded.value = !response.hasMore;
-			roomsPage.value++;
-		} catch (err) {
-			error.value = err instanceof Error ? err.message : "Failed to fetch rooms";
-			console.error("Failed to fetch rooms:", err);
+	/** Realtime announces a sent message too, and may do so before the send returns. */
+	function addMessage(message: Message): void {
+		if (messages.value.some((one) => one._id === message._id)) return;
+		messages.value = [...messages.value, message];
+	}
+
+	/** Bring the first page up to date and keep the pages loaded after it. */
+	async function refreshList(): Promise<void> {
+		const request = roomsRequest;
+		try {
+			const response = await queryRooms(1);
+			if (request === roomsRequest) rooms.value = mergeRooms(response.rooms, rooms.value);
+		} catch (error) {
+			console.error("Failed to refresh rooms:", error);
 		}
 	}
 
-	// Realtime listeners for new messages
-	function setupRealtimeListeners(): void {
+	async function onNewCommunication(comm: NewCommunication): Promise<void> {
+		await Promise.all([refreshList(), refreshUnreadCount()]);
+		const roomId = roomIdOf(comm);
+		if (openedRoom.value?.roomId !== roomId) return;
+		await loadMessages(roomId, 1);
+		if (comm.sent_or_received === "Received") await markRead(roomId);
+	}
+
+	async function initialize(): Promise<void> {
+		try {
+			currentUser.value = await getCurrentUser();
+			await Promise.all([reloadRooms(), refreshUnreadCount()]);
+		} catch (error) {
+			console.error("Chat initialization failed:", error);
+			return;
+		}
 		// new_communication is published to the Communication doctype room, which frappe lets
 		// a socket join only when its user can read Communication.
 		frappe.realtime.doctype_subscribe("Communication");
-		// Listen for new communications
-		frappe.realtime.on("new_communication", handleNewCommunication);
+		frappe.realtime.on("new_communication", onNewCommunication);
 	}
 
-	/** The new_communication payload notify_new_communication (api/chat/api.py) publishes. */
-	function handleNewCommunication(commData: {
-		name?: string;
-		phone_no?: string;
-		sender?: string;
-		recipients?: string;
-		communication_medium?: string;
-		sent_or_received?: string;
-	}): void {
-		// Update unread count
-		refreshUnreadCount();
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	watch(search, () => {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(reloadRooms, SEARCH_DELAY);
+	});
+	watch([medium, folder], () => {
+		rooms.value = [];
+		reloadRooms();
+	});
 
-		// Determine the room identifier for this communication
-		const medium = commData.communication_medium || "Email";
-		let identifier = "";
-
-		if (medium === "SMS" || medium === "Phone") {
-			identifier = commData.phone_no || "";
-		} else {
-			if (commData.sent_or_received === "Received") {
-				identifier = commData.sender || "";
-			} else {
-				identifier = commData.recipients?.split(",")[0]?.trim() || "";
-			}
-		}
-
-		const roomId = `${medium}:${identifier}`;
-
-		// Check if this room already exists in our list
-		const existingRoomIndex = rooms.value.findIndex((r) => r.roomId === roomId);
-
-		if (existingRoomIndex !== -1) {
-			// Room exists - we could update it in place, but for simplicity
-			// just move it to the top by removing and re-fetching the first page
-			// This will bring the updated room to the top without losing other rooms
-			// For now, just trigger a soft refresh of just the room's data
-			// We'll update this room's unread count and last message when the user clicks it
-		} else {
-			// New room - fetch just the first page to get it, but don't reset existing rooms
-			// This is a compromise - we prepend new rooms without losing scroll position
-			getRooms({ page: 1, limit: 1, search: "", medium: "All" })
-				.then((response) => {
-					if (response.rooms.length > 0) {
-						const newRoom = response.rooms.find((r) => r.roomId === roomId);
-						if (newRoom && !rooms.value.some((r) => r.roomId === roomId)) {
-							// Prepend the new room to the list
-							rooms.value = [newRoom, ...rooms.value];
-						}
-					}
-				})
-				.catch((err) => {
-					console.error("Failed to fetch new room:", err);
-				});
-		}
-
-		// If we're viewing the relevant room, also refresh messages
-		if (currentRoom.value) {
-			const currentRoomParts = currentRoom.value.roomId.split(":");
-			const currentIdentifier = currentRoomParts[1];
-
-			if (
-				commData.phone_no === currentIdentifier ||
-				commData.sender === currentIdentifier ||
-				commData.recipients?.includes(currentIdentifier)
-			) {
-				fetchMessages({ room: currentRoom.value, options: { reset: true } });
-			}
-		}
-	}
+	onBeforeUnmount(() => {
+		clearTimeout(searchTimer);
+		frappe.realtime.off("new_communication", onNewCommunication);
+	});
 
 	return {
-		// State
 		currentUser,
 		rooms,
 		currentRoom,
@@ -461,27 +334,18 @@ export function useChat(): UseChatReturn {
 		loadingMessages,
 		roomsLoaded,
 		messagesLoaded,
-		error,
-		searchQuery,
-		mediumFilter,
+		search,
+		medium,
+		folder,
 		unreadCount,
-
-		// Computed
-		filteredRooms,
-		currentRoomId,
-
-		// Actions
 		initialize,
-		fetchRooms,
-		fetchMessages,
-		handleSendMessage,
-		selectRoom,
-		setSearchQuery,
-		setMediumFilter,
-		handleUploadFile,
-		refreshUnreadCount,
-		removeRoom,
+		fetchMoreRooms,
+		openRoom,
+		fetchOlderMessages,
+		send,
+		markRead,
+		markUnread,
+		moveRoom,
+		removeMessage,
 	};
 }
-
-export default useChat;

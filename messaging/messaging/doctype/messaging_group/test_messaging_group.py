@@ -186,4 +186,6 @@ class TestMessagingGroup(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("Messaging Group", self.group.name))
 
 	def test_the_delete_is_post_only(self) -> None:
-		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[delete_messaging_groups], ["POST"])
+		self.assertEqual(
+			list(frappe.allowed_http_methods_for_whitelisted_func[delete_messaging_groups]), ["POST"]
+		)

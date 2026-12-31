@@ -5,8 +5,8 @@ import type { Action, ShotSpec } from "./shots.d.ts";
 
 // The demo from messaging/demo.py. Group Text Messages are named by hash, so the form is opened by
 // its title.
-const CHAT = "/app/communication/view/chat";
-const ROOM = ".vac-room-item";
+const CHAT = "/desk/communication/view/chat";
+const ROOM = ".acc-room-item";
 // The banner that offers push notifications until a user answers it: "Not now" dismisses it.
 const DISMISS_PUSH_BANNER: Action = { eval: "document.querySelector('.push-banner-dismiss')?.click();" };
 
@@ -16,9 +16,9 @@ function openRoom(name: string): Action[] {
 		{ wait: 500 },
 		DISMISS_PUSH_BANNER,
 		{
-			eval: `[...document.querySelectorAll(${JSON.stringify(ROOM)})].find((el) => el.textContent.includes(${JSON.stringify(name)}))?.click();`,
+			eval: `[...document.querySelectorAll(${JSON.stringify(ROOM)})].find((el) => el.textContent.includes(${JSON.stringify(name)}))?.querySelector(".acc-room-open")?.click();`,
 		},
-		{ waitFor: ".vac-message-wrapper" },
+		{ waitFor: ".acc-chat-message" },
 		{ wait: 1000 },
 	];
 }
@@ -52,7 +52,7 @@ export default {
 			waitFor: ROOM,
 			actions: [
 				...openRoom("Ravi"),
-				{ click: ".vac-room-header .vac-info-wrapper" },
+				{ click: ".acc-room-header .acc-info-wrapper" },
 				{ waitFor: ".contact-panel" },
 				{ wait: 1200 },
 			],
@@ -61,7 +61,7 @@ export default {
 		},
 		{
 			name: "group-text",
-			route: "/app/group-text-message",
+			route: "/desk/group-text-message",
 			alt: "A sent Group Text Message to the Volunteers group, with the comment that lists who received it",
 			waitFor: ".list-row-container, .no-result",
 			actions: openGroupText("Community dinner"),
@@ -71,12 +71,25 @@ export default {
 		},
 		{
 			name: "messaging-group",
-			route: "/app/messaging-group/Volunteers",
-			alt: "The Volunteers Messaging Group with its member contacts",
-			waitFor: '.frappe-control[data-fieldname="members"]',
+			route: "/desk/messaging-group/Volunteers",
+			alt: "The Volunteers Messaging Group with its members editor: search, status filter and each member's address and number",
+			// The editor is an island, inside a shadow root of its own.
+			waitForFn:
+				"[...document.querySelectorAll('.frappe-control[data-fieldname=messaging_members_html] *')].some((el) => el.shadowRoot?.textContent.includes('dana.whitfield@example.com'))",
 			actions: [{ wait: 800 }],
 			mask: [".frappe-timestamp"],
 			readme: "feature",
+		},
+		{
+			name: "contact-spreadsheet",
+			route: "/desk/query-report/Contact Spreadsheet",
+			alt: "The Contact Spreadsheet: contacts in a grid with their names, addresses, numbers and SMS consent, edited in place",
+			waitFor: ".dt-row .contact-check",
+			// The report's running time differs each time.
+			hide: [".report-footer"],
+			actions: [{ wait: 800 }],
+			readme: "feature",
+			featured: true,
 		},
 	],
 } satisfies ShotSpec;

@@ -23,6 +23,7 @@ declare global {
 		"Contact Email": FrappeDocTypeFields.ContactEmail;
 		"Contact Phone": FrappeDocTypeFields.ContactPhone;
 		"Dynamic Link": FrappeDocTypeFields.DynamicLink;
+		"Email Group": FrappeDocTypeFields.EmailGroup;
 		"Group Text Message": FrappeDocTypeFields.GroupTextMessage;
 		"Group Text Messaging Group": FrappeDocTypeFields.GroupTextMessagingGroup;
 		"Messaging Group": FrappeDocTypeFields.MessagingGroup;
@@ -146,6 +147,26 @@ declare global {
 			link_name?: string | null;
 			/** Link Title · Read Only */
 			link_title?: string | null;
+		}
+
+		/**
+		 * DocType "Email Group" — frappe, module Email.
+		 * `frappe/frappe/email/doctype/email_group/email_group.json`
+		 * Included because it is customised by messaging/messaging/messaging/custom/email_group.json.
+		 */
+		interface EmailGroup {
+			/** Title · Data */
+			title?: string | null;
+			/** Total Subscribers · Int */
+			total_subscribers?: number | null;
+			/** Confirmation Email Template · Link → Email Template */
+			confirmation_email_template?: string | null;
+			/** Welcome Email Template · Link → Email Template */
+			welcome_email_template?: string | null;
+			/** Welcome URL · Data */
+			welcome_url?: string | null;
+			/** Add Query Parameters · Check */
+			add_query_parameters?: 0 | 1;
 		}
 
 		/**
@@ -335,6 +356,7 @@ export type Contact = FrappeDocTypeFields.Contact;
 export type ContactEmail = FrappeDocTypeFields.ContactEmail;
 export type ContactPhone = FrappeDocTypeFields.ContactPhone;
 export type DynamicLink = FrappeDocTypeFields.DynamicLink;
+export type EmailGroup = FrappeDocTypeFields.EmailGroup;
 export type GroupTextMessage = FrappeDocTypeFields.GroupTextMessage;
 export type GroupTextMessagingGroup = FrappeDocTypeFields.GroupTextMessagingGroup;
 export type MessagingGroup = FrappeDocTypeFields.MessagingGroup;

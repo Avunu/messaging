@@ -1,6 +1,6 @@
 # Messaging Chat Interface
 
-A modern, chat-like messaging interface for Frappe Communications, powered by [vue-advanced-chat](https://github.com/advanced-chat/vue-advanced-chat).
+A modern, chat-like messaging interface for Frappe Communications, built on [Advanced Chat](https://www.npmjs.com/package/@advanced-chat/components).
 
 ## Features
 
@@ -9,7 +9,9 @@ A modern, chat-like messaging interface for Frappe Communications, powered by [v
 - **Dark Mode Support**: Automatically adapts to Frappe's theme settings
 - **Contact Integration**: Links to Frappe Contact records for quick access
 - **Reference Documents**: View and link to related Frappe documents
-- **File Attachments**: Send and receive file attachments
+- **File Attachments**: See the files of a conversation, and send files by email or MMS
+- **Context Menus**: Right-click a conversation or a message for what can be done with it
+- **Folders**: Inbox, Archived and Spam
 - **Search**: Search across all conversations
 - **Medium Filter**: Filter by Email, SMS, or all messages
 
@@ -19,7 +21,9 @@ A modern, chat-like messaging interface for Frappe Communications, powered by [v
 
 The backend API is located in `messaging/messaging/api/chat/`:
 
-- **`types.py`**: TypedDict definitions matching vue-advanced-chat structures
+- **`types.py`**: TypedDict definitions of the rooms and messages the endpoints return
+- **`attachments.py`**: The files of a message: checking, attaching and serving them
+- **`push.py`**: Push subscriptions and notifications
 - **`api.py`**: Whitelist API endpoints using Frappe Query Builder
   - `get_rooms()`: Get conversation threads (grouped by sender/recipient)
   - `get_messages()`: Get messages for a specific conversation
@@ -28,17 +32,26 @@ The backend API is located in `messaging/messaging/api/chat/`:
   - `get_current_user()`: Get current user info for chat
   - `search_rooms()`: Search conversations
   - `get_unread_count()`: Get total unread message count
-  - `archive_room()`, `delete_room()`: Close or delete every message of a conversation
+  - `mark_room_unread()`: Mark the newest received message of a conversation as unread
+  - `archive_room()`, `unarchive_room()`: Move a conversation out of the inbox, or back
+  - `mark_room_spam()`, `unmark_room_spam()`: Move a conversation to Spam, or back
+  - `delete_room()`, `delete_message()`: Delete a conversation or one message
 
 ### Frontend (TypeScript/Vue)
 
 The frontend is located in `messaging/public/js/chat/`:
 
-- **`types.ts`**: TypeScript interfaces for vue-advanced-chat and Frappe
+- **`types.ts`**: TypeScript interfaces of the endpoints' rooms and messages
 - **`api.ts`**: Typed API client for backend calls
 - **`useChat.ts`**: Vue composable for state management
-- **`ChatView.vue`**: Main chat component using vue-advanced-chat
-- **`chat.bundle.ts`**: Frappe view integration
+- **`adapter.ts`**: Maps those to the component library's models; a change in its data model stays here
+- **`actions.ts`**: The actions of a conversation and of a message, for the menus
+- **`ChatView.vue`**: The view: folders, filters, actions and panels
+- **`ChatWindow.vue`**: The conversations and messages, from Advanced Chat's components
+- **`ContextMenu.vue`**: The right-click menu
+- **`pushNotifications.ts`**, **`sw-messaging.js`**: Push notifications, in the page and in its service worker
+- **`theme.ts`**: The desk's colours and translations for the components
+- **`bundle.ts`**: Frappe view integration
 
 ## Installation
 
@@ -58,8 +71,8 @@ them, not only their own:
 
 - **System Manager** can do everything.
 - **Inbox User** can read conversations (which marks them seen), send messages and delete
-  conversations, but not archive them: archiving changes the messages, which needs write
-  permission on Communication.
+  conversations, but not archive them or mark them as spam: both change the messages, which
+  needs write permission on Communication.
 - Other users, Website Users among them, are refused. New-message notifications, live and
   push, reach only the users who can read the conversations.
 
@@ -84,7 +97,8 @@ get_rooms(
     page: int = 1,
     limit: int = 20,
     search: str = "",
-    medium: str = "All"
+    medium: str = "All",
+    folder: "All" | "Inbox" | "Archived" | "Spam" = "All"
 ) -> RoomsResponse
 ```
 
@@ -105,11 +119,24 @@ get_messages(
 send_message(
     room_id: str,
     content: str,
-    files: list[dict] | None = None,
+    files: list[dict] | None = None,  # each {"url": …}, from upload_file
     reply_message_id: str = "",
     subject: str = ""
 ) -> SendMessageResponse
 ```
+
+The reply box uploads each file with frappe's `upload_file`, as a private File, before it sends the
+message. The user must be able to read every file they send. An email carries the files. A text
+message needs **Send via Twilio**, takes at most 10 files and 5 MB, and gives Twilio a signed link to
+each file (`attachments.download`) that works for 24 hours.
+
+## Push notifications
+
+The service worker, `sw-messaging.js`, is registered with the scope it gets by default, the folder it
+is served from. It controls no page, and needs none to receive push messages. A click on a
+notification asks the open desk tabs, one after the other, to show the conversation; when none
+answers, it opens `/desk/communication/view/chat#room=<room id>`. When the browser replaces a
+subscription, the chat gives the server the new one the next time it opens.
 
 ## Room ID Format
 
@@ -154,4 +181,4 @@ Contributions are welcome! Please ensure:
 1. Python code uses type annotations
 2. TypeScript code is properly typed
 3. Use Frappe Query Builder for all database operations
-4. Follow vue-advanced-chat patterns for frontend components
+4. Keep Advanced Chat's data model behind `adapter.ts`

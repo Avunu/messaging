@@ -7,7 +7,7 @@
 		"readme": "hero",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "1f3cdd64b41b036ff38089bbcc9e0dfc9287529ae792a650bb0fc34741ce38f3"
+		"sha256": "363d8c88ac39565c594edf386479672fa3bfc247cdff1c83c51877c927886297"
 	},
 	{
 		"name": "chat",
@@ -17,7 +17,7 @@
 		"readme": "hero",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "dc71813bfe53097d88d17f9f03dd2e679f5f33d21425acd8b8fd6ee00b378ead"
+		"sha256": "2812a396132f983a11d6cd71af7948e04dd17a01348e13faecc1ebffb72c43c6"
 	},
 	{
 		"name": "contact-panel",
@@ -27,7 +27,7 @@
 		"readme": "feature",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "315d3d9c3b4405675a29fb2fff659164de0667f8975d202e0bf958530fdf824f"
+		"sha256": "10b8429ba134bb8c3d4984b2652a524337dd108b60b35a12376a5d144c7db7be"
 	},
 	{
 		"name": "contact-panel",
@@ -37,7 +37,27 @@
 		"readme": "feature",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "906cd5a37af1bf1004df95f3790e11d0928f7b1eb6a3e35e2d1ea6104ac74f8d"
+		"sha256": "ceefb420cfbb68d1642ae5e75557ea7de0c781b9d5bacf23aed65245442b079e"
+	},
+	{
+		"name": "contact-spreadsheet",
+		"theme": "dark",
+		"alt": "The Contact Spreadsheet: contacts in a grid with their names, addresses, numbers and SMS consent, edited in place",
+		"featured": true,
+		"readme": "feature",
+		"width": 2880,
+		"height": 1800,
+		"sha256": "9a1f5aac6155f5d7d783877c4c149312783c37c092764101c66373832e1ab7d6"
+	},
+	{
+		"name": "contact-spreadsheet",
+		"theme": "light",
+		"alt": "The Contact Spreadsheet: contacts in a grid with their names, addresses, numbers and SMS consent, edited in place",
+		"featured": true,
+		"readme": "feature",
+		"width": 2880,
+		"height": 1800,
+		"sha256": "4cf588ed7804928d45e9ff6624d948634eee192b56668c02c3f5be60bf04c419"
 	},
 	{
 		"name": "group-text",
@@ -47,7 +67,7 @@
 		"readme": "feature",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "976b495302d71c50875005d4dc99e6763a7fa20f025e456b1700decc4d0aa76c"
+		"sha256": "e6158ff3b329db17b4e7b5473ac71caa35a509d4a171f8cfa977a0de94a2ee82"
 	},
 	{
 		"name": "group-text",
@@ -57,26 +77,26 @@
 		"readme": "feature",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "6da1e51fef5319982c6f125a138a45019fb3752a889fd50469de99b46d7abe80"
+		"sha256": "836bbaad0c1e044f093493d29e41612a3f68893fec55f9f13122cd1d5f044a18"
 	},
 	{
 		"name": "messaging-group",
 		"theme": "dark",
-		"alt": "The Volunteers Messaging Group with its member contacts",
+		"alt": "The Volunteers Messaging Group with its members editor: search, status filter and each member's address and number",
 		"featured": false,
 		"readme": "feature",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "80d4e20030175162c43fe8e0d71cb37890c4030da0c96a0d458d22980113d806"
+		"sha256": "a4acfb569ee5c4c9b631c71540007398f63c92033b144384590b323417373aa2"
 	},
 	{
 		"name": "messaging-group",
 		"theme": "light",
-		"alt": "The Volunteers Messaging Group with its member contacts",
+		"alt": "The Volunteers Messaging Group with its members editor: search, status filter and each member's address and number",
 		"featured": false,
 		"readme": "feature",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "42793166530923e861332e0f650d17b6741f2663d3886884b5385638e43dde49"
+		"sha256": "78d939f893469f8591652428334583f3e64d4dd8f3a3874c6679b6583a006527"
 	}
 ]

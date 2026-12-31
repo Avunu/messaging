@@ -10,6 +10,7 @@ import html
 import re
 
 from email_reply_parser import EmailReplyParser
+from frappe.utils import strip_html_tags
 
 
 def strip_quoted_replies(content: str) -> str:
@@ -130,6 +131,26 @@ def html_to_plain_text(html_content: str) -> str:
 	# Clean up multiple consecutive newlines
 	text = re.sub(r"\n{3,}", "\n\n", text)
 	return text.strip()
+
+
+def message_text(text_content: str | None, content: str | None, subject: str | None, medium: str) -> str:
+	"""
+	The text of a Communication as a conversation shows it.
+
+	Args:
+		text_content: The Communication's plain text
+		content: Its content, for one that has no plain text
+		subject: Its subject, which heads an e-mail
+		medium: Its communication medium
+
+	Returns:
+		The message without tags and without what it quotes
+	"""
+	text = text_content or content or ""
+	if "<" in text and ">" in text:
+		text = strip_html_tags(text)
+	text = strip_quoted_replies(text)
+	return f"**{subject}**\n\n{text}" if medium == "Email" and subject else text
 
 
 def sms_text(content: str) -> str:

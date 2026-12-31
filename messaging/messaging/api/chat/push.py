@@ -9,6 +9,7 @@ and sending push notifications to subscribed browsers.
 
 import json
 from typing import Any, cast
+from urllib.parse import quote
 
 import frappe
 from frappe import _
@@ -19,6 +20,8 @@ from messaging.messaging.doctype.messaging_settings.messaging_settings import (
 from messaging.messaging.doctype.push_subscription.push_subscription import (
 	PushSubscription,
 )
+
+CHAT_ROUTE = "/desk/communication/view/chat"
 
 # ---------------------------------------------------------------------------
 # Internal helpers (not whitelisted)
@@ -161,13 +164,18 @@ def get_push_subscription_status() -> dict:
 	return {"subscribed": count > 0, "count": count}
 
 
+def chat_url(room_id: str = "") -> str:
+	"""The chat view, at a conversation. That is in the fragment, which stays out of server logs."""
+	return CHAT_ROUTE + (f"#room={quote(room_id, safe='')}" if room_id else "")
+
+
 def send_push_to_user(
 	user: str,
 	title: str,
 	body: str,
 	room_id: str = "",
 	communication_name: str = "",
-	url: str = "/app/communication/view/chat",
+	url: str = "",
 	icon: str = "",
 ) -> int:
 	"""
@@ -179,7 +187,7 @@ def send_push_to_user(
 		body: Notification body text.
 		room_id: Chat room identifier for deep-linking.
 		communication_name: Communication doc name.
-		url: URL to open on click.
+		url: URL to open on click; the conversation in the chat view when empty.
 		icon: Notification icon URL.
 
 	Returns:
@@ -211,7 +219,7 @@ def send_push_to_user(
 			"body": body,
 			"room_id": room_id,
 			"communication_name": communication_name,
-			"url": url,
+			"url": url or chat_url(room_id),
 			"icon": icon,
 			"tag": f"messaging-chat-{room_id}" if room_id else "messaging-chat-general",
 		}

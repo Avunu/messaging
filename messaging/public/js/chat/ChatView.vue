@@ -1,13 +1,20 @@
+<!-- Copyright (c) 2026, Avunu LLC and contributors -->
+<!-- For license information, please see license.txt -->
+
 <template>
-	<div class="chat-container" :class="{ 'chat-dark': isDarkMode }">
-		<!-- Filter toolbar -->
+	<div class="chat-container">
 		<div class="chat-toolbar">
 			<div class="toolbar-left">
 				<h3 class="toolbar-title">{{ __("Messages") }}</h3>
 				<span v-if="unreadCount > 0" class="unread-badge">{{ unreadCount }}</span>
 			</div>
 			<div class="toolbar-right">
-				<select v-model="selectedMedium" class="medium-filter" @change="onMediumChange">
+				<select v-model="folder" class="chat-filter" :aria-label="__('Folder')">
+					<option value="Inbox">{{ __("Inbox") }}</option>
+					<option value="Archived">{{ __("Archived") }}</option>
+					<option value="Spam">{{ __("Spam") }}</option>
+				</select>
+				<select v-model="medium" class="chat-filter" :aria-label="__('Medium')">
 					<option value="All">{{ __("All Messages") }}</option>
 					<option value="Email">{{ __("Email") }}</option>
 					<option value="SMS">{{ __("SMS") }}</option>
@@ -16,86 +23,106 @@
 			</div>
 		</div>
 
-		<!-- Main chat layout: composes upstream RoomsList + Room with our custom editor footer -->
 		<ChatWindow
-			class="chat-window"
-			:current-user-id="currentUserId"
-			:rooms="rooms"
-			:rooms-loaded="roomsLoaded"
-			:loading-rooms="loadingRooms"
-			:messages="messages"
+			v-if="currentUser"
+			:current-user="{ id: currentUser._id }"
+			:chats="chats"
+			:chat="currentRoom && toChat(currentRoom)"
+			:messages="chatMessages"
+			:chat-actions="roomActions(folder, permissions)"
+			:message-actions="messageActions(permissions)"
+			:theme="{ base: isDark ? 'dark' : 'light', overrides: deskStyles }"
+			:loading-chats="loadingRooms"
+			:chats-loaded="roomsLoaded"
+			:loading-messages="loadingMessages"
 			:messages-loaded="messagesLoaded"
-			:room-id="currentRoomId"
-			:show-search="true"
-			:show-add-room="false"
-			:show-reaction-emojis="false"
-			:show-new-messages-divider="true"
-			:text-messages="textMessages"
-			:room-info-enabled="true"
-			:menu-actions="menuActions"
-			:message-actions="messageActions"
-			:theme="theme"
-			:styles="customStyles"
-			:reply-message="replyToMessage"
-			:custom-search-room-enabled="true"
-			@fetch-messages="onFetchMessages"
-			@send-message="onSendMessage"
-			@room-info="onRoomInfo"
-			@menu-action-handler="onMenuAction"
-			@message-action-handler="onMessageAction"
-			@search-room="onSearchRoom"
-			@fetch-more-rooms="onFetchMoreRooms"
-			@open-file="onOpenFile"
-			@typing-message="onTypingMessage"
-			@clear-reply="replyToMessage = null"
+			@open-chat="onOpenRoom"
+			@search="search = $event"
+			@fetch-more-chats="fetchMoreRooms"
+			@fetch-messages="fetchOlderMessages"
+			@chat-action="(action, id) => onRoomAction(action as RoomActionId, id)"
+			@message-action="(action, id) => onMessageAction(action as MessageActionId, id)"
+			@chat-menu="openRoomMenu"
+			@message-menu="openMessageMenu"
+			@download-file="openInNewTab"
+		>
+			<template #footer>
+				<ChatFooter
+					v-if="currentRoom && permissions.create"
+					:room-id="currentRoom.roomId"
+					:reply-message="replyTo"
+					:placeholder="__('Type a message...')"
+					:send="onSend"
+					@clear-reply="replyTo = null"
+				/>
+			</template>
+		</ChatWindow>
+
+		<ContextMenu
+			v-if="menu"
+			:key="menu.key"
+			:items="menu.items"
+			:x="menu.x"
+			:y="menu.y"
+			:label="menu.label"
+			@select="onMenuSelect"
+			@close="menu = null"
 		/>
 
-		<!-- Side panel for Communication details -->
+		<!-- Side panel for Communication details. The class scopes the app's styles (postcss.config.mjs). -->
 		<Teleport to="body">
-			<div v-if="showCommPanel" class="comm-panel-overlay" @click="closeCommPanel">
-				<div class="comm-panel" @click.stop>
-					<div class="comm-panel-header">
-						<h4>{{ __("Communication Details") }}</h4>
-						<button class="close-btn" @click="closeCommPanel">&times;</button>
-					</div>
-					<div class="comm-panel-body">
-						<div v-if="selectedMessage" class="comm-details">
-							<div class="detail-row">
-								<label>{{ __("Type") }}:</label>
-								<span>{{ selectedMessage.communicationMedium }}</span>
-							</div>
-							<div class="detail-row">
-								<label>{{ __("Direction") }}:</label>
-								<span>{{ selectedMessage.sentOrReceived }}</span>
-							</div>
-							<div v-if="selectedMessage.subject" class="detail-row">
-								<label>{{ __("Subject") }}:</label>
-								<span>{{ selectedMessage.subject }}</span>
-							</div>
-							<div class="detail-row">
-								<label>{{ __("Date") }}:</label>
-								<span>{{ selectedMessage.date }} {{ selectedMessage.timestamp }}</span>
-							</div>
-							<div v-if="selectedMessage.referenceDoctype" class="detail-row">
-								<label>{{ __("Reference") }}:</label>
-								<a
-									:href="`/app/${encodeDoctype(
-										selectedMessage.referenceDoctype,
-									)}/${selectedMessage.referenceName}`"
-									target="_blank"
+			<div v-if="selectedMessage" class="messaging-chat-root">
+				<div class="comm-panel-overlay" @click="selectedMessage = null">
+					<div class="comm-panel" @click.stop>
+						<div class="comm-panel-header">
+							<h4>{{ __("Communication Details") }}</h4>
+							<button class="close-btn" :title="__('Close')" @click="selectedMessage = null">&times;</button>
+						</div>
+						<div class="comm-panel-body">
+							<div class="comm-details">
+								<div class="detail-row">
+									<label>{{ __("Type") }}:</label>
+									<span>{{ selectedMessage.communicationMedium }}</span>
+								</div>
+								<div class="detail-row">
+									<label>{{ __("Direction") }}:</label>
+									<span>{{ selectedMessage.sentOrReceived }}</span>
+								</div>
+								<div v-if="selectedMessage.subject" class="detail-row">
+									<label>{{ __("Subject") }}:</label>
+									<span>{{ selectedMessage.subject }}</span>
+								</div>
+								<div class="detail-row">
+									<label>{{ __("Date") }}:</label>
+									<span>{{ selectedMessage.date }} {{ selectedMessage.timestamp }}</span>
+								</div>
+								<div
+									v-if="selectedMessage.referenceDoctype && selectedMessage.referenceName"
+									class="detail-row"
 								>
-									{{ selectedMessage.referenceDoctype }}:
-									{{ selectedMessage.referenceName }}
-								</a>
-							</div>
-							<div class="detail-row actions">
-								<a
-									:href="`/app/communication/${selectedMessage.communicationName}`"
-									class="btn btn-default btn-sm"
-									target="_blank"
-								>
-									{{ __("Open Communication") }}
-								</a>
+									<label>{{ __("Reference") }}:</label>
+									<a
+										:href="
+											frappe.utils.get_form_link(
+												selectedMessage.referenceDoctype,
+												selectedMessage.referenceName,
+											)
+										"
+										target="_blank"
+									>
+										{{ selectedMessage.referenceDoctype }}:
+										{{ selectedMessage.referenceName }}
+									</a>
+								</div>
+								<div class="detail-row actions">
+									<a
+										:href="communicationLink(selectedMessage._id)"
+										class="btn btn-default btn-sm"
+										target="_blank"
+									>
+										{{ __("Open Communication") }}
+									</a>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -103,513 +130,263 @@
 			</div>
 		</Teleport>
 
-		<!-- Contact Details Panel -->
-		<ContactPanel :show="showContactPanel" :room="selectedContactRoom" @close="closeContactPanel" />
+		<ContactPanel :show="contactRoom !== null" :room="contactRoom" @close="contactRoom = null" />
 	</div>
 </template>
 
-<script lang="ts">
-import type { FrappeResponse } from "frappe-types";
-import { defineComponent, ref, computed, onMounted } from "vue";
-import { useChat } from "./useChat";
-import ContactPanel from "./ContactPanel.vue";
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+	messageActions,
+	roomActions,
+	type ChatPermissions,
+	type MenuItem,
+	type MessageActionId,
+	type RoomActionId,
+} from "./actions";
+import { plainText, toChat, toMessage } from "./adapter";
+import type { RoomEndpoint } from "./api";
+import ChatFooter from "./ChatFooter.vue";
 import ChatWindow from "./ChatWindow.vue";
+import ContactPanel from "./ContactPanel.vue";
+import ContextMenu from "./ContextMenu.vue";
+import { requestedRoom, takeRoomFromUrl } from "./requestedRoom";
+import { deskStyles } from "./theme";
+import type { ActionResponse, Message, ReplyMessage, Room, SendMessageEvent } from "./types";
+import { useChat } from "./useChat";
 
-import type {
-	Room,
-	Message,
-	ReplyMessage,
-	FetchMessagesEvent,
-	SendMessageEvent,
-	CustomAction,
-	MessageAction,
-	CommunicationMedium,
-	RoomActionResponse,
-} from "./types";
+// Globals of the desk, which a template does not see by itself.
+const { __, frappe } = window;
 
-export default defineComponent({
-	name: "ChatView",
-	components: {
-		ContactPanel,
-		ChatWindow,
-	},
+const {
+	currentUser,
+	rooms,
+	currentRoom,
+	messages,
+	loadingRooms,
+	loadingMessages,
+	roomsLoaded,
+	messagesLoaded,
+	search,
+	medium,
+	folder,
+	unreadCount,
+	initialize,
+	fetchMoreRooms,
+	openRoom,
+	fetchOlderMessages,
+	send,
+	markRead,
+	markUnread,
+	moveRoom,
+	removeMessage,
+} = useChat();
 
-	props: {
-		initialRoomId: {
-			type: String,
-			default: "",
-		},
-	},
+const permissions: ChatPermissions = {
+	create: frappe.model.can_create("Communication"),
+	write: frappe.model.can_write("Communication"),
+	delete: frappe.model.can_delete("Communication"),
+};
 
-	setup(props) {
-		// Initialize chat composable
-		const {
-			currentUser,
-			rooms,
-			currentRoom,
-			messages,
-			loadingRooms,
-			loadingMessages,
-			roomsLoaded,
-			messagesLoaded,
-			error,
-			searchQuery,
-			mediumFilter,
-			unreadCount,
-			filteredRooms,
-			currentRoomId,
-			initialize,
-			fetchRooms,
-			fetchMessages,
-			handleSendMessage,
-			selectRoom,
-			setSearchQuery,
-			setMediumFilter,
-			handleUploadFile,
-			refreshUnreadCount,
-			removeRoom,
-		} = useChat();
+const replyTo = ref<ReplyMessage | null>(null);
+const selectedMessage = ref<Message | null>(null);
+const contactRoom = ref<Room | null>(null);
 
-		// Local state
-		const selectedMedium = ref<CommunicationMedium | "All">("All");
-		const showCommPanel = ref(false);
-		const selectedMessage = ref<Message | null>(null);
-		const showContactPanel = ref(false);
-		const selectedContactRoom = ref<Room | null>(null);
-
-		// Theme handling
-		const isDarkMode = ref(false);
-		const theme = computed(() => (isDarkMode.value ? "dark" : "light"));
-
-		// Reply-to-message state (managed here, passed to ChatWindow)
-		const replyToMessage = ref<ReplyMessage | null>(null);
-
-		// Current user ID
-		const currentUserId = computed(() => currentUser.value?._id ?? "");
-
-		// Text messages for localization
-		const textMessages = computed(() => ({
-			ROOMS_EMPTY: __("No conversations"),
-			ROOM_EMPTY: __("Select a conversation"),
-			NEW_MESSAGES: __("New Messages"),
-			MESSAGE_DELETED: __("This message was deleted"),
-			MESSAGES_EMPTY: __("No messages"),
-			CONVERSATION_STARTED: __("Conversation started"),
-			TYPE_MESSAGE: __("Type a message..."),
-			SEARCH: __("Search"),
-			IS_ONLINE: __("is online"),
-			LAST_SEEN: "", // Empty so room header shows medium:address directly
-			IS_TYPING: __("is typing..."),
-			CANCEL_SELECT_MESSAGE: __("Cancel"),
-		}));
-
-		// Menu actions for rooms - add archive and delete
-		const menuActions: CustomAction[] = [
-			{ name: "openContact", title: __("View Contact") },
-			{ name: "markUnread", title: __("Mark as Unread") },
-			{ name: "archiveRoom", title: __("Archive Conversation") },
-			{ name: "deleteRoom", title: __("Delete Conversation") },
-		];
-
-		// Message actions - use 'reply' (not 'replyMessage') so the event
-		// propagates out of the vue-advanced-chat web component to our custom footer
-		const messageActions: MessageAction[] = [
-			{ name: "reply", title: __("Reply") },
-			{ name: "viewDetails", title: __("View Details") },
-			{ name: "openCommunication", title: __("Open Communication") },
-		];
-
-		// Custom styles
-		// Colors are Frappe CSS variables (resolved inline via the vendor's
-		// cssThemeVars); they flip automatically on [data-theme], so no
-		// isDarkMode ternaries are needed for color values.
-		const customStyles = computed(() => ({
-			general: {
-				color: "var(--text-color)",
-				colorButtonClear: "var(--primary)",
-				colorButton: "var(--primary)",
-				backgroundColorButton: "transparent",
-				borderStyle: "1px solid var(--border-color)",
-			},
-			container: {
-				borderRadius: "8px",
-				boxShadow: "var(--shadow-sm)",
-			},
-			header: {
-				background: "var(--card-bg)",
-			},
-			footer: {
-				background: "var(--card-bg)",
-				borderTop: "1px solid var(--border-color)",
-			},
-			content: {
-				background: "var(--fg-color)",
-			},
-			sidemenu: {
-				background: "var(--card-bg)",
-				borderRight: "1px solid var(--border-color)",
-			},
-			room: {
-				colorMessage: "var(--text-muted)",
-				colorTimestamp: "var(--text-light)",
-				colorStateOnline: "var(--green-500)",
-				colorStateOffline: "var(--gray-500)",
-			},
-			message: {
-				background: "var(--surface-gray-2)",
-				backgroundMe: "var(--blue-100)",
-				color: "var(--text-color)",
-				colorMe: "var(--text-color)",
-				colorStarted: "var(--text-light)",
-				backgroundDeleted: "var(--subtle-fg)",
-				colorDeleted: "var(--text-muted)",
-				colorTimestamp: "var(--text-muted)",
-				backgroundDate: "var(--surface-gray-2)",
-				colorDate: "var(--text-muted)",
-				backgroundReply: "var(--subtle-fg)",
-				colorReply: "var(--text-color)",
-				colorReplyUsername: "var(--primary)",
-				backgroundImage: "var(--surface-gray-2)",
-				colorNewMessages: "var(--primary)",
-				backgroundNewMessages: "var(--blue-100)",
-			},
-			icons: {
-				search: "var(--text-muted)",
-				add: "var(--primary)",
-				toggle: "var(--text-color)",
-				menu: "var(--text-color)",
-				close: "var(--text-muted)",
-				closeImage: "var(--white)",
-				file: "var(--primary)",
-				paperclip: "var(--text-muted)",
-				closeOutline: "var(--text-color)",
-				closePreview: "var(--white)",
-				send: "var(--primary)",
-				sendDisabled: "var(--text-light)",
-				emoji: "var(--text-muted)",
-				emojiReaction: "var(--text-muted)",
-				document: "var(--primary)",
-				pencil: "var(--text-muted)",
-				checkmark: "var(--text-muted)",
-				checkmarkSeen: "var(--primary)",
-				eye: "var(--white)",
-				dropdownMessage: "var(--text-muted)",
-				dropdownRoom: "var(--text-muted)",
-				dropdownScroll: "var(--text-color)",
-			},
-		}));
-
-		// Event handlers
-
-		function onFetchMessages(data: FetchMessagesEvent): void {
-			if (data?.room) {
-				fetchMessages(data);
-			}
-		}
-
-		function onSendMessage(data: SendMessageEvent): void {
-			// data.replyMessage contains the message being replied to (if any)
-			// The _id of replyMessage is the Communication document name
-			handleSendMessage(data);
-			// Clear reply state after sending
-			replyToMessage.value = null;
-		}
-
-		function onRoomInfo(room: Room): void {
-			// Show contact details panel
-			selectedContactRoom.value = room;
-			showContactPanel.value = true;
-		}
-
-		// Update onMenuAction to handle archive and delete
-		async function onMenuAction(data: { roomId: string; action: CustomAction }): Promise<void> {
-			const room = rooms.value.find((r) => r.roomId === data?.roomId);
-			if (!room || !data?.action) return;
-
-			switch (data.action.name) {
-				case "openContact":
-					onRoomInfo(room);
-					break;
-				case "markUnread":
-					frappe.show_alert({
-						message: __("Marked as unread"),
-						indicator: "blue",
-					});
-					break;
-				case "archiveRoom":
-					await archiveRoom(data.roomId);
-					break;
-				case "deleteRoom":
-					await deleteRoom(data.roomId);
-					break;
-			}
-		}
-
-		// Add archive room function
-		async function archiveRoom(roomId: string): Promise<void> {
-			if (
-				!confirm(
-					__("Are you sure you want to archive this conversation? All messages will be marked as closed."),
-				)
-			) {
-				return;
-			}
-
-			try {
-				const response = await fetch("/api/method/messaging.messaging.api.chat.api.archive_room", {
-					method: "POST",
-					headers: {
-						"Content-Type": "application/json",
-						"X-Frappe-CSRF-Token": frappe.csrf_token,
-					},
-					body: JSON.stringify({ room_id: roomId }),
-				});
-
-				const result: FrappeResponse<RoomActionResponse> = await response.json();
-
-				if (result.message?.success) {
-					frappe.show_alert({
-						message: __("Conversation archived ({0} messages)", [result.message.count]),
-						indicator: "green",
-					});
-					// Remove the room from local state instead of refetching
-					// This preserves scroll position in the rooms list
-					removeRoom(roomId);
-				} else {
-					frappe.show_alert({
-						message: result.message?.error || __("Failed to archive conversation"),
-						indicator: "red",
-					});
-				}
-			} catch {
-				frappe.show_alert({
-					message: __("Failed to archive conversation"),
-					indicator: "red",
-				});
-			}
-		}
-
-		// Add delete room function
-		async function deleteRoom(roomId: string): Promise<void> {
-			if (!confirm(__("Are you sure you want to delete this conversation? This action cannot be undone."))) {
-				return;
-			}
-
-			try {
-				const response = await fetch("/api/method/messaging.messaging.api.chat.api.delete_room", {
-					method: "POST",
-					headers: {
-						"Content-Type": "application/json",
-						"X-Frappe-CSRF-Token": frappe.csrf_token,
-					},
-					body: JSON.stringify({ room_id: roomId }),
-				});
-
-				const result: FrappeResponse<RoomActionResponse> = await response.json();
-
-				if (result.message?.success) {
-					frappe.show_alert({
-						message: __("Conversation deleted ({0} messages)", [result.message.count]),
-						indicator: "green",
-					});
-					// Remove the room from local state instead of refetching
-					// This preserves scroll position in the rooms list
-					removeRoom(roomId);
-				} else {
-					frappe.show_alert({
-						message: result.message?.error || __("Failed to delete conversation"),
-						indicator: "red",
-					});
-				}
-			} catch {
-				frappe.show_alert({
-					message: __("Failed to delete conversation"),
-					indicator: "red",
-				});
-			}
-		}
-
-		function onMessageAction(data: { roomId: string; action: MessageAction; message: Message }): void {
-			if (!data?.action) return;
-
-			switch (data.action.name) {
-				case "reply":
-					// Store for our custom ChatFooter
-					replyToMessage.value = {
-						_id: data.message._id,
-						content: data.message.content || "",
-						senderId: data.message.senderId,
-						files: data.message.files,
-					} as ReplyMessage & { username?: string };
-					// Attach display name for preview
-					(
-						replyToMessage.value as ReplyMessage & {
-							username?: string;
-						}
-					).username = data.message.username || data.message.senderId;
-					break;
-				case "viewDetails":
-					selectedMessage.value = data.message;
-					showCommPanel.value = true;
-					break;
-				case "openCommunication":
-					if (data.message?.communicationName) {
-						window.open(`/app/communication/${data.message.communicationName}`, "_blank");
-					}
-					break;
-			}
-		}
-
-		function onSearchRoom(data: { value: string; roomId?: string }): void {
-			if (data?.value !== undefined) {
-				setSearchQuery(data.value);
-			}
-		}
-
-		function onFetchMoreRooms(): void {
-			if (!roomsLoaded.value && !loadingRooms.value) {
-				fetchRooms(false);
-			}
-		}
-
-		function onOpenFile(data: { message: Message; file: { url: string; action?: string } }): void {
-			if (data?.file?.url) {
-				window.open(data.file.url, "_blank");
-			}
-		}
-
-		function onTypingMessage(_data: { roomId: string; message: string }): void {
-			// Could implement typing indicators here
-		}
-
-		function onMediumChange(): void {
-			setMediumFilter(selectedMedium.value);
-		}
-
-		function closeCommPanel(): void {
-			showCommPanel.value = false;
-			selectedMessage.value = null;
-		}
-
-		function closeContactPanel(): void {
-			showContactPanel.value = false;
-			selectedContactRoom.value = null;
-		}
-
-		// Utility functions
-		function encodeDoctype(doctype: string | null | undefined): string {
-			if (!doctype) return "";
-			return doctype.toLowerCase().replace(/ /g, "-");
-		}
-
-		function formatMessageContent(content: string | undefined): string {
-			if (!content) return "";
-			// Basic sanitization and formatting
-			return frappe.utils
-				.escape_html(content)
-				.replace(/\n/g, "<br>")
-				.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-				.replace(/\*(.*?)\*/g, "<em>$1</em>");
-		}
-
-		function isUserOnline(room: Room): boolean {
-			return room.users?.some((u) => u.status?.state === "online") ?? false;
-		}
-
-		function getMediumIcon(medium: CommunicationMedium | undefined): string {
-			const icons: Record<string, string> = {
-				Email: "✉️",
-				SMS: "💬",
-				Phone: "📞",
-				Chat: "💭",
-				Other: "📝",
-			};
-			return icons[medium ?? "Other"] ?? "📝";
-		}
-
-		// Theme detection
-		function updateTheme(): void {
-			const htmlTheme = document.documentElement.getAttribute("data-theme-mode");
-			if (htmlTheme === "dark") {
-				isDarkMode.value = true;
-			} else if (htmlTheme === "light") {
-				isDarkMode.value = false;
-			} else {
-				// Automatic
-				isDarkMode.value = window.matchMedia("(prefers-color-scheme: dark)").matches;
-			}
-		}
-
-		// Lifecycle
-		onMounted(async () => {
-			updateTheme();
-
-			// Watch for theme changes
-			const observer = new MutationObserver(updateTheme);
-			observer.observe(document.documentElement, {
-				attributes: true,
-				attributeFilter: ["data-theme-mode"],
-			});
-
-			// Initialize chat
-			await initialize();
-
-			// Open initial room if provided
-			if (props.initialRoomId) {
-				const room = rooms.value.find((r) => r.roomId === props.initialRoomId);
-				if (room) {
-					selectRoom(room);
-				}
-			}
-		});
-
-		return {
-			// State
-			rooms: filteredRooms,
-			messages,
-			loadingRooms,
-			loadingMessages,
-			roomsLoaded,
-			messagesLoaded,
-			currentRoomId,
-			currentUserId,
-			unreadCount,
-			selectedMedium,
-			showCommPanel,
-			selectedMessage,
-			showContactPanel,
-			selectedContactRoom,
-			isDarkMode,
-			theme,
-			textMessages,
-			menuActions,
-			messageActions,
-			customStyles,
-			replyToMessage,
-
-			// Methods
-			onFetchMessages,
-			onSendMessage,
-			onRoomInfo,
-			onMenuAction,
-			onMessageAction,
-			onSearchRoom,
-			onFetchMoreRooms,
-			onOpenFile,
-			onTypingMessage,
-			onMediumChange,
-			closeCommPanel,
-			closeContactPanel,
-			encodeDoctype,
-			formatMessageContent,
-			isUserOnline,
-			getMediumIcon,
-			__,
-			archiveRoom,
-			deleteRoom,
-		};
-	},
+const chats = computed(() => rooms.value.map(toChat));
+const chatMessages = computed(() => {
+	const id = currentUser.value?._id ?? "";
+	return messages.value.map((message) => toMessage(message, id));
 });
+
+// ---------------------------------------------------------------------------
+// Conversations
+// ---------------------------------------------------------------------------
+
+function onOpenRoom(roomId: string): void {
+	// A reply answers a message of the conversation it was started in.
+	if (roomId !== currentRoom.value?.roomId) replyTo.value = null;
+	openRoom(roomId);
+}
+
+/** Open the conversation a notification asks for, once there is a user to open it as. */
+watch([requestedRoom, currentUser], ([roomId, user]) => {
+	if (!roomId || !user) return;
+	requestedRoom.value = null;
+	onOpenRoom(roomId);
+});
+
+const confirmed = (question: string): Promise<boolean> =>
+	new Promise((resolve) => {
+		frappe.confirm(
+			question,
+			() => resolve(true),
+			() => resolve(false),
+		);
+	});
+
+/** Runs an action and says how it went. The server's own errors reach the user through frappe.call. */
+async function report(action: Promise<ActionResponse>, done: string): Promise<void> {
+	try {
+		const result = await action;
+		frappe.show_alert(
+			result.success
+				? { message: done, indicator: "green" }
+				: { message: result.error || __("That did not work"), indicator: "red" },
+		);
+	} catch {
+		// api.ts has logged it.
+	}
+}
+
+/** The actions that take a conversation out of the folder on screen. */
+const MOVES: Partial<Record<RoomActionId, { endpoint: RoomEndpoint; done: string; question?: string }>> = {
+	archive: { endpoint: "archive_room", done: __("Conversation archived") },
+	unarchive: { endpoint: "unarchive_room", done: __("Conversation moved to the inbox") },
+	markSpam: {
+		endpoint: "mark_room_spam",
+		done: __("Conversation marked as spam"),
+		question: __("Mark this conversation as spam? Later messages from this sender go to Spam too."),
+	},
+	unmarkSpam: { endpoint: "unmark_room_spam", done: __("Conversation is no longer spam") },
+	delete: {
+		endpoint: "delete_room",
+		done: __("Conversation deleted"),
+		question: __("Delete this conversation and all of its messages?"),
+	},
+};
+
+async function onRoomAction(action: RoomActionId, roomId: string): Promise<void> {
+	const move = MOVES[action];
+	if (move) {
+		if (move.question && !(await confirmed(move.question))) return;
+		await report(moveRoom(move.endpoint, roomId), move.done);
+	} else if (action === "openContact") {
+		contactRoom.value = findRoom(roomId);
+	} else if (action === "markRead") {
+		await markRead(roomId);
+	} else if (action === "markUnread") {
+		await report(markUnread(roomId), __("Marked as unread"));
+	}
+}
+
+const findRoom = (roomId: string): Room | null =>
+	rooms.value.find((room) => room.roomId === roomId) ??
+	(currentRoom.value?.roomId === roomId ? currentRoom.value : null);
+
+// ---------------------------------------------------------------------------
+// Messages
+// ---------------------------------------------------------------------------
+
+async function onSend(event: SendMessageEvent): Promise<boolean> {
+	const reply = replyTo.value;
+	replyTo.value = null;
+	const sent = await send(event);
+	if (!sent && currentRoom.value?.roomId === event.roomId) replyTo.value ??= reply;
+	return sent;
+}
+
+async function onMessageAction(action: MessageActionId, id: string): Promise<void> {
+	const message = messages.value.find((one) => one._id === id);
+	if (!message) return;
+
+	switch (action) {
+		case "reply":
+			replyTo.value = {
+				_id: message._id,
+				content: message.content ?? "",
+				senderId: message.senderId,
+				username: message.username,
+			};
+			break;
+		case "copy":
+			frappe.utils.copy_to_clipboard(plainText(message.content ?? ""));
+			break;
+		case "viewDetails":
+			selectedMessage.value = message;
+			break;
+		case "openCommunication":
+			openInNewTab(communicationLink(id));
+			break;
+		case "delete":
+			if (!(await confirmed(__("Delete this message?")))) return;
+			await report(removeMessage(id), __("Message deleted"));
+			if (replyTo.value?._id === id) replyTo.value = null;
+			break;
+	}
+}
+
+const communicationLink = (name: string): string => frappe.utils.get_form_link("Communication", name);
+
+function openInNewTab(url: string): void {
+	window.open(url, "_blank", "noopener");
+}
+
+// ---------------------------------------------------------------------------
+// The right-click menu
+// ---------------------------------------------------------------------------
+
+interface OpenMenu {
+	/** Opening another menu starts a new one, at its own place. */
+	key: string;
+	x: number;
+	y: number;
+	label: string;
+	items: MenuItem[];
+	run: (id: string) => void;
+}
+
+const menu = ref<OpenMenu | null>(null);
+
+function openRoomMenu(event: MouseEvent, roomId: string): void {
+	const room = findRoom(roomId);
+	if (!room) return;
+	menu.value = {
+		key: `${roomId}:${event.timeStamp}`,
+		x: event.clientX,
+		y: event.clientY,
+		label: room.roomName,
+		items: roomActions(folder.value, permissions, room),
+		run: (id) => onRoomAction(id as RoomActionId, roomId),
+	};
+}
+
+function openMessageMenu(event: MouseEvent, id: string): void {
+	const message = messages.value.find((one) => one._id === id);
+	if (!message) return;
+	menu.value = {
+		key: `${id}:${event.timeStamp}`,
+		x: event.clientX,
+		y: event.clientY,
+		label: __("Message actions"),
+		items: messageActions(permissions, message),
+		run: (action) => onMessageAction(action as MessageActionId, id),
+	};
+}
+
+function onMenuSelect(item: MenuItem): void {
+	const run = menu.value?.run;
+	menu.value = null;
+	run?.(item.id);
+}
+
+// ---------------------------------------------------------------------------
+// The desk's theme
+// ---------------------------------------------------------------------------
+
+/** The desk writes the theme in effect, "automatic" resolved, to data-theme. */
+const isDark = ref(false);
+const updateTheme = (): void => {
+	isDark.value = document.documentElement.getAttribute("data-theme") === "dark";
+};
+const themeObserver = new MutationObserver(updateTheme);
+
+onMounted(() => {
+	updateTheme();
+	themeObserver.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+	takeRoomFromUrl();
+	initialize();
+});
+onBeforeUnmount(() => themeObserver.disconnect());
 </script>
 
 <style>
@@ -620,13 +397,6 @@ export default defineComponent({
 	display: flex;
 	flex-direction: column;
 	background: var(--bg-color);
-}
-
-/* ChatWindow fills remaining space below toolbar */
-.chat-window {
-	flex: 1;
-	min-height: 0;
-	overflow: hidden;
 }
 
 .chat-toolbar {
@@ -668,188 +438,16 @@ export default defineComponent({
 	text-align: center;
 }
 
-.medium-filter {
-	padding: 6px 12px;
+.chat-filter {
+	height: 28px;
+	/* room for the arrow frappe-ui's form reset draws */
+	padding: 0 28px 0 8px;
 	border: 1px solid var(--border-color);
 	border-radius: var(--border-radius);
-	background: var(--control-bg);
+	background-color: var(--control-bg);
 	color: var(--text-color);
 	font-size: var(--text-md);
 	cursor: pointer;
-}
-
-/* Room header customization */
-.custom-room-header {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-
-.room-header-info {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.room-name {
-	font-weight: 600;
-}
-
-.room-medium {
-	font-size: var(--text-tiny);
-	padding: 2px 8px;
-	border-radius: var(--border-radius-tiny);
-	background: var(--bg-blue);
-	color: var(--text-on-blue);
-}
-
-.medium-email {
-	background: var(--bg-blue);
-	color: var(--text-on-blue);
-}
-
-.medium-sms {
-	background: var(--bg-green);
-	color: var(--text-on-green);
-}
-
-.medium-phone {
-	background: var(--bg-orange);
-	color: var(--text-on-orange);
-}
-
-.room-reference {
-	font-size: var(--text-xs);
-}
-
-.reference-link {
-	color: var(--primary);
-	text-decoration: none;
-}
-
-.reference-link:hover {
-	text-decoration: underline;
-}
-
-/* Message customization */
-.custom-message {
-	padding: 8px;
-}
-
-.message-failure {
-	opacity: 0.6;
-}
-
-.message-subject {
-	font-size: var(--text-xs);
-	margin-bottom: 4px;
-	color: var(--text-muted);
-}
-
-.message-reference {
-	margin-top: 8px;
-	font-size: var(--text-tiny);
-}
-
-/* Room list item customization */
-.custom-room-item {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 12px;
-	cursor: pointer;
-	transition: background 0.2s;
-}
-
-.custom-room-item:hover {
-	background: var(--black-overlay-50);
-}
-
-.room-item-avatar {
-	position: relative;
-	width: 48px;
-	height: 48px;
-	flex-shrink: 0;
-}
-
-.room-item-avatar img {
-	width: 100%;
-	height: 100%;
-	border-radius: 50%;
-	object-fit: cover;
-}
-
-.online-indicator {
-	position: absolute;
-	bottom: 2px;
-	right: 2px;
-	width: 10px;
-	height: 10px;
-	border-radius: var(--border-radius-full);
-	background: var(--gray-500);
-	border: 2px solid var(--white);
-}
-
-.online-indicator.is-online {
-	background: var(--green-500);
-}
-
-.room-item-content {
-	flex: 1;
-	min-width: 0;
-}
-
-.room-item-header {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	margin-bottom: 4px;
-}
-
-.room-item-name {
-	font-weight: var(--weight-semibold);
-	color: var(--text-color);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.room-item-time {
-	font-size: var(--text-xs);
-	color: var(--text-light);
-	flex-shrink: 0;
-}
-
-.room-item-footer {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-
-.room-item-medium {
-	font-size: var(--text-xs);
-	flex-shrink: 0;
-}
-
-.room-item-preview {
-	flex: 1;
-	font-size: var(--text-sm);
-	color: var(--text-muted);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.room-item-unread {
-	background: var(--primary);
-	color: var(--white);
-	font-size: var(--text-tiny);
-	font-weight: var(--weight-semibold);
-	padding: 2px 6px;
-	border-radius: var(--border-radius-md);
-	min-width: 18px;
-	text-align: center;
-	flex-shrink: 0;
 }
 
 /* Communication panel */
@@ -945,10 +543,6 @@ export default defineComponent({
 
 /* Responsive */
 @media (max-width: 768px) {
-	.chat-container {
-		height: calc(100vh - 60px);
-	}
-
 	.comm-panel {
 		width: 100%;
 	}
@@ -963,8 +557,8 @@ export default defineComponent({
 		width: 100%;
 	}
 
-	.medium-filter {
-		width: 100%;
+	.chat-filter {
+		flex: 1;
 	}
 }
 </style>

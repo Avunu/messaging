@@ -4,18 +4,17 @@
 /**
  * Service Worker for Messaging push notifications.
  *
- * Handles push events from the server and displays native OS notifications
- * for incoming messages. Clicking a notification navigates to the chat view.
+ * Shows a notification for each push message, and opens its conversation on a click. It controls
+ * no page: its scope is the folder it is served from, and receiving push messages needs no more.
  */
 
 /* eslint-env serviceworker */
 /* global clients */
 
-const NOTIFICATION_TAG_PREFIX = "messaging-chat-";
+const CHAT_URL = "/desk/communication/view/chat";
+/** How long a tab may take to say that it opens the conversation, in milliseconds. */
+const ANSWER_TIME = 500;
 
-/**
- * Handle incoming push events from the server.
- */
 self.addEventListener("push", (event) => {
 	if (!event.data) return;
 
@@ -23,76 +22,63 @@ self.addEventListener("push", (event) => {
 	try {
 		payload = event.data.json();
 	} catch {
-		payload = { title: "New Message", body: event.data.text() };
+		payload = { body: event.data.text() };
 	}
 
-	const title = payload.title || "New Message";
-	const options = {
-		body: payload.body || "",
-		icon: payload.icon || "/assets/messaging/images/message-icon.png",
-		badge: payload.badge || "/assets/messaging/images/badge-icon.png",
-		tag: payload.tag || NOTIFICATION_TAG_PREFIX + (payload.room_id || "general"),
-		renotify: true,
-		requireInteraction: false,
-		data: {
-			room_id: payload.room_id || "",
-			communication_name: payload.communication_name || "",
-			url: payload.url || "/app/communication/view/chat",
-		},
-		actions: [
-			{ action: "open", title: "Open" },
-			{ action: "dismiss", title: "Dismiss" },
-		],
-	};
-
-	event.waitUntil(self.registration.showNotification(title, options));
+	event.waitUntil(
+		self.registration.showNotification(payload.title || "New Message", {
+			body: payload.body || "",
+			icon: payload.icon || "/assets/messaging/images/message-icon.png",
+			badge: payload.badge || "/assets/messaging/images/badge-icon.png",
+			tag: payload.tag || "messaging-chat-general",
+			renotify: true,
+			data: { room_id: payload.room_id || "", url: payload.url || CHAT_URL },
+			actions: [
+				{ action: "open", title: "Open" },
+				{ action: "dismiss", title: "Dismiss" },
+			],
+		}),
+	);
 });
 
-/**
- * Handle notification click — open or focus the chat view.
- */
+/** Asks a tab to open a conversation. False when it does not answer, as a page without the chat. */
+function askToOpen(client, room_id) {
+	return new Promise((resolve) => {
+		const channel = new MessageChannel();
+		channel.port1.addEventListener("message", () => resolve(true));
+		channel.port1.start();
+		setTimeout(() => resolve(false), ANSWER_TIME);
+		client.postMessage({ type: "MESSAGING_OPEN_ROOM", room_id }, [channel.port2]);
+	});
+}
+
+async function openRoom({ room_id, url }) {
+	const tabs = await clients.matchAll({ type: "window", includeUncontrolled: true });
+	const desk = tabs
+		.filter((tab) => new URL(tab.url).pathname.startsWith("/desk"))
+		.toSorted((a, b) => Number(b.visibilityState === "visible") - Number(a.visibilityState === "visible"));
+
+	for (const tab of desk) {
+		// One after the other: the first that answers opens the conversation, and no other does.
+		// oxlint-disable-next-line no-await-in-loop
+		if (await askToOpen(tab, room_id)) return tab.focus();
+	}
+	return clients.openWindow(url);
+}
+
 self.addEventListener("notificationclick", (event) => {
 	event.notification.close();
-
 	if (event.action === "dismiss") return;
-
-	const targetUrl = event.notification.data?.url || "/app/communication/view/chat";
-
-	event.waitUntil(
-		clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
-			// Try to focus an existing tab with the app open
-			for (const client of windowClients) {
-				if (client.url.includes("/app") && "focus" in client) {
-					client.focus();
-					client.postMessage({
-						type: "NAVIGATE_TO_CHAT",
-						room_id: event.notification.data?.room_id || "",
-					});
-					return;
-				}
-			}
-			// No existing tab — open a new one
-			if (clients.openWindow) {
-				return clients.openWindow(targetUrl);
-			}
-		}),
-	);
+	event.waitUntil(openRoom(event.notification.data));
 });
 
 /**
- * Handle push subscription change (e.g. browser rotates keys).
+ * The browser replaced the subscription. The new one reaches the server from the page, which has
+ * the CSRF token that needs: see syncSubscription in pushNotifications.ts.
  */
 self.addEventListener("pushsubscriptionchange", (event) => {
-	event.waitUntil(
-		self.registration.pushManager.subscribe(event.oldSubscription.options).then((subscription) => {
-			// Re-register with the server
-			return fetch("/api/method/messaging.messaging.api.chat.push.save_push_subscription", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					subscription: JSON.stringify(subscription),
-				}),
-			});
-		}),
-	);
+	const options = event.oldSubscription?.options;
+	if (options && !event.newSubscription) {
+		event.waitUntil(self.registration.pushManager.subscribe(options));
+	}
 });

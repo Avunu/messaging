@@ -121,10 +121,17 @@ def handle_twilio_error(error: TwilioRestException, phone_number: str) -> None:
 
 
 # ── Per-recipient sending ────────────────────────────────────────────────────
-def send_single_sms(client: Client, from_number: str, to_number: str, message: str) -> SendResult:
-	"""Send one SMS via Twilio and return a result dict."""
+def send_single_sms(
+	client: Client,
+	from_number: str,
+	to_number: str,
+	message: str,
+	media_urls: list[str] | None = None,
+) -> SendResult:
+	"""Send one SMS, or an MMS when it has media, via Twilio and return a result dict."""
+	media = {"media_url": media_urls} if media_urls else {}
 	try:
-		msg = client.messages.create(body=message, from_=from_number, to=to_number)
+		msg = client.messages.create(body=message, from_=from_number, to=to_number, **media)
 		return SendResult(status="success", number=to_number, sid=msg.sid)
 	except TwilioRestException as exc:
 		handle_twilio_error(exc, to_number)
@@ -186,6 +193,7 @@ def send_sms(
 	msg: str,
 	sender_name: str = "",
 	success_msg: bool = True,
+	media_urls: list[str] | None = None,
 ) -> SendSmsResult:
 	"""
 	Drop-in replacement for ``frappe.core.doctype.sms_settings.sms_settings.send_sms``.
@@ -196,6 +204,9 @@ def send_sms(
 	When *Messaging Settings → Send via Twilio* is enabled, messages are sent
 	through the Twilio SDK with per-recipient error handling.  Otherwise the
 	core SMS Settings gateway (``send_via_gateway``) is used as a fallback.
+
+	``media_urls`` are files to send along, at URLs Twilio can fetch; the core gateway
+	cannot send any.
 	"""
 	if isinstance(receiver_list, str):
 		receiver_list = json.loads(receiver_list)
@@ -207,6 +218,8 @@ def send_sms(
 	# Check whether Twilio sending is enabled
 	send_via_twilio = frappe.db.get_single_value("Messaging Settings", "send_via_twilio")
 	if not send_via_twilio:
+		if media_urls:
+			frappe.throw(_("Files can be sent by text message only through Twilio"))
 		return _send_via_core_gateway(receiver_list, msg, success_msg)
 
 	client, from_number = get_twilio_client()
@@ -215,7 +228,7 @@ def send_sms(
 	error_list: list[SendResult] = []
 
 	for number in receiver_list:
-		result = send_single_sms(client, from_number, number, msg)
+		result = send_single_sms(client, from_number, number, msg, media_urls)
 		if result.get("status") == "success":
 			success_list.append(number)
 		else:
