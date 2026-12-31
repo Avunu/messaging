@@ -6,7 +6,29 @@
 
 import type { ListFactoryViewOptions } from "frappe-types";
 
+/** What frappe.ui.mount_island returns: the mounted island's own handle and when it is ready. */
+interface MountedIsland {
+	update: (props: object) => void;
+	unmount: () => void;
+	ready: Promise<unknown>;
+}
+
 declare module "frappe-types" {
+	interface Frappe {
+		// app-owned: set once public/js/group_members.js has registered its form events
+		messaging_group_members?: boolean;
+	}
+
+	interface FrappeUiNamespace {
+		// frappe 16.60 and later (public/js/frappe/ui/island/loader.js); absent before
+		mount_island?: (name: string, el: HTMLElement, props?: object) => MountedIsland;
+	}
+
+	interface FrappeBoot {
+		// frappe 16.60 and later: the islands the site's apps built
+		ui_islands?: string[];
+	}
+
 	interface FrappeViewsNamespace {
 		// app-owned: the Chat list view class chat/bundle.ts sets, routed as `communication/view/chat` (typed by its constructor, so desk scripts need not load the bundle's sources)
 		ChatView?: new (opts: ListFactoryViewOptions) => object;

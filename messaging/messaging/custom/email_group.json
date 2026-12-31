@@ -1,0 +1,26 @@
+{
+ "custom_fields": [
+  {
+   "dt": "Email Group",
+   "module": "Messaging",
+   "fieldname": "messaging_members_section",
+   "fieldtype": "Section Break",
+   "hidden": 1,
+   "insert_after": "add_query_parameters"
+  },
+  {
+   "dt": "Email Group",
+   "module": "Messaging",
+   "fieldname": "messaging_members_html",
+   "fieldtype": "HTML",
+   "hidden": 1,
+   "insert_after": "messaging_members_section",
+   "label": "Members"
+  }
+ ],
+ "custom_perms": [],
+ "doctype": "Email Group",
+ "links": [],
+ "property_setters": [],
+ "sync_on_migrate": 1
+}

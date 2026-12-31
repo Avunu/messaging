@@ -8,7 +8,7 @@
  "doctype": "Workspace",
  "for_user": "",
  "hide_custom": 0,
- "icon": "small-message",
+ "icon": "message-square",
  "idx": 1,
  "is_hidden": 0,
  "label": "Messaging",
@@ -71,7 +71,7 @@
   },
   {
    "hidden": 0,
-   "is_query_report": 0,
+   "is_query_report": 1,
    "label": "Contact Spreadsheet",
    "link_count": 0,
    "link_to": "Contact Spreadsheet",
@@ -149,7 +149,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-02-06 13:05:51.362648",
+ "modified": "2026-12-30 15:00:00.000000",
  "modified_by": "kevin@avu.nu",
  "module": "Messaging",
  "name": "Messaging",

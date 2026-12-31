@@ -34,8 +34,7 @@
 		".venv/**",
 		"nix/**",
 		"docs-site/**",
-		"types/doctypes.d.ts",
-		"vendor/**"
+		"types/doctypes.d.ts"
 	],
 	"overrides": [
 		{

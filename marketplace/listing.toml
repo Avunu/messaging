@@ -7,4 +7,4 @@ category = "Extensions"
 categories = ["Communication", "Marketing"]
 website = "https://avunu.net/open-source/messaging/"
 documentation = "https://docs.avunu.net/messaging/"
-apps_screen = false
+apps_screen = true

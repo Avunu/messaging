@@ -11,6 +11,8 @@
  * - VAPID public key retrieval from server
  */
 
+import { requestedRoom } from "./requestedRoom";
+
 const PUSH_API = "messaging.messaging.api.chat.push";
 
 // ---------------------------------------------------------------------------
@@ -32,37 +34,56 @@ export function getPermissionState(): NotificationPermission {
 // Service Worker
 // ---------------------------------------------------------------------------
 
+/**
+ * The folder the worker is served from is also its scope, the widest a browser allows it without a
+ * header from the server. The desk is outside it, which push messages do not mind: they reach the
+ * worker, and it reaches the desk's tabs, all the same.
+ */
+const WORKER_SCOPE = "/assets/messaging/js/chat/";
+const WORKER_URL = `${WORKER_SCOPE}sw-messaging.js`;
+
 let swRegistration: ServiceWorkerRegistration | null = null;
 
-/**
- * Register (or retrieve) the messaging service worker.
- * The SW file is served as a static asset from /assets/messaging/js/chat/sw-messaging.js
- */
+/** Register (or retrieve) the messaging service worker. */
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
 	if (!("serviceWorker" in navigator)) return null;
 
 	try {
-		swRegistration = await navigator.serviceWorker.register("/assets/messaging/js/chat/sw-messaging.js", {
-			scope: "/app/",
-		});
-
-		// Listen for messages from the SW (e.g. navigate-to-room)
-		navigator.serviceWorker.addEventListener("message", (event) => {
-			if (event.data?.type === "NAVIGATE_TO_CHAT" && event.data.room_id) {
-				// Dispatch a custom event so ChatView can react
-				window.dispatchEvent(
-					new CustomEvent("messaging:navigate", {
-						detail: { room_id: event.data.room_id },
-					}),
-				);
-			}
-		});
-
+		swRegistration = await navigator.serviceWorker.register(WORKER_URL);
 		return swRegistration;
 	} catch (err) {
 		console.error("[Messaging] Service worker registration failed:", err);
 		return null;
 	}
+}
+
+async function getRegistration(): Promise<ServiceWorkerRegistration | null> {
+	swRegistration ??= (await navigator.serviceWorker?.getRegistration(WORKER_SCOPE)) ?? null;
+	return swRegistration;
+}
+
+/** A subscription needs an active worker, and `serviceWorker.ready` waits only for one in scope. */
+async function untilActive(registration: ServiceWorkerRegistration): Promise<void> {
+	const worker = registration.installing ?? registration.waiting;
+	if (registration.active || !worker) return;
+	await new Promise<void>((resolve, reject) => {
+		worker.addEventListener("statechange", () => {
+			if (worker.state === "activated") resolve();
+			if (worker.state === "redundant") reject(new Error("The service worker was not installed"));
+		});
+	});
+}
+
+/** Open the conversation of a notification that was clicked, whatever page of the desk is open. */
+export function listenForNotificationClicks(): void {
+	navigator.serviceWorker?.addEventListener("message", (event: MessageEvent) => {
+		const data = event.data as { type?: string; room_id?: string } | null;
+		if (data?.type !== "MESSAGING_OPEN_ROOM") return;
+		// The answer the worker waits for before it opens a new tab instead.
+		event.ports[0]?.postMessage(true);
+		requestedRoom.value = data.room_id || null;
+		frappe.set_route("List", "Communication", "Chat");
+	});
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +116,43 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 // ---------------------------------------------------------------------------
+// The subscription the server has
+// ---------------------------------------------------------------------------
+
+const SAVED_KEY = "messaging_push_subscription";
+
+/** Whose subscription this browser gave the server last, and which. */
+interface SavedSubscription {
+	user: string;
+	endpoint: string;
+}
+
+function savedSubscription(): SavedSubscription | null {
+	try {
+		return JSON.parse(localStorage.getItem(SAVED_KEY) ?? "null") as SavedSubscription | null;
+	} catch {
+		return null;
+	}
+}
+
+async function saveSubscription(subscription: PushSubscription): Promise<void> {
+	await frappe.xcall(`${PUSH_API}.save_push_subscription`, {
+		subscription: JSON.stringify(subscription.toJSON()),
+	});
+	const saved: SavedSubscription = { user: frappe.session.user ?? "", endpoint: subscription.endpoint };
+	localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+}
+
+/** Give the server the subscription the browser has now, when it replaced this user's. */
+async function syncSubscription(subscription: PushSubscription): Promise<void> {
+	const saved = savedSubscription();
+	if (!saved || saved.user !== frappe.session.user) return;
+	if (saved.endpoint === subscription.endpoint) return;
+	await saveSubscription(subscription);
+	await frappe.xcall(`${PUSH_API}.remove_push_subscription`, { endpoint: saved.endpoint });
+}
+
+// ---------------------------------------------------------------------------
 // Subscribe / Unsubscribe
 // ---------------------------------------------------------------------------
 
@@ -115,10 +173,8 @@ export async function subscribeToPush(): Promise<boolean> {
 	}
 
 	// 2. Register SW if needed
-	if (!swRegistration) {
-		swRegistration = await registerServiceWorker();
-	}
-	if (!swRegistration) return false;
+	const registration = (await getRegistration()) ?? (await registerServiceWorker());
+	if (!registration) return false;
 
 	// 3. Get VAPID key from server
 	const vapidKey = await getVapidPublicKey();
@@ -129,15 +185,14 @@ export async function subscribeToPush(): Promise<boolean> {
 
 	// 4. Subscribe to push
 	try {
-		const subscription = await swRegistration.pushManager.subscribe({
+		await untilActive(registration);
+		const subscription = await registration.pushManager.subscribe({
 			userVisibleOnly: true,
 			applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
 		});
 
 		// 5. Send subscription to server
-		await frappe.xcall(`${PUSH_API}.save_push_subscription`, {
-			subscription: JSON.stringify(subscription.toJSON()),
-		});
+		await saveSubscription(subscription);
 
 		return true;
 	} catch (err) {
@@ -150,19 +205,18 @@ export async function subscribeToPush(): Promise<boolean> {
  * Unsubscribe from push notifications.
  */
 export async function unsubscribeFromPush(): Promise<boolean> {
-	if (!swRegistration) {
-		swRegistration = (await navigator.serviceWorker?.getRegistration("/app/")) ?? null;
-	}
-	if (!swRegistration) return true;
+	const registration = await getRegistration();
+	if (!registration) return true;
 
 	try {
-		const subscription = await swRegistration.pushManager.getSubscription();
+		const subscription = await registration.pushManager.getSubscription();
 		if (subscription) {
 			await subscription.unsubscribe();
 			// Tell the server to remove the subscription
 			await frappe.xcall(`${PUSH_API}.remove_push_subscription`, {
 				endpoint: subscription.endpoint,
 			});
+			localStorage.removeItem(SAVED_KEY);
 		}
 		return true;
 	} catch (err) {
@@ -178,19 +232,22 @@ export async function isSubscribed(): Promise<boolean> {
 	if (!isPushSupported()) return false;
 	if (getPermissionState() !== "granted") return false;
 
-	if (!swRegistration) {
-		swRegistration = (await navigator.serviceWorker?.getRegistration("/app/")) ?? null;
+	const subscription = await (await getRegistration())?.pushManager.getSubscription();
+	if (!subscription) return false;
+	try {
+		await syncSubscription(subscription);
+	} catch (err) {
+		// The next time the chat opens tries again.
+		console.error("[Messaging] Push subscription not saved:", err);
 	}
-	if (!swRegistration) return false;
-
-	const subscription = await swRegistration.pushManager.getSubscription();
-	return subscription !== null;
+	return true;
 }
 
 export default {
 	isPushSupported,
 	getPermissionState,
 	registerServiceWorker,
+	listenForNotificationClicks,
 	subscribeToPush,
 	unsubscribeFromPush,
 	isSubscribed,

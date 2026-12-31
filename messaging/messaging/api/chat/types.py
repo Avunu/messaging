@@ -3,12 +3,16 @@
 """
 Type definitions for the Chat API.
 
-These TypedDicts match the vue-advanced-chat component's expected data structures,
-adapted for Frappe's Communication doctype.
+These TypedDicts are what the chat endpoints return. The front end maps them to its chat
+component's own types in public/js/chat/adapter.ts, so they follow Frappe's Communication
+doctype and not that component.
 """
 
 from datetime import datetime
 from typing import Literal, TypedDict
+
+# Which conversations get_rooms lists: archived and spam ones leave the inbox.
+RoomFolder = Literal["All", "Inbox", "Archived", "Spam"]
 
 
 class UserStatus(TypedDict):
@@ -45,10 +49,12 @@ class MessageFile(TypedDict, total=False):
 class LastMessage(TypedDict, total=False):
 	"""Summary of the last message in a room."""
 
+	name: str
 	content: str
 	senderId: str
 	username: str
 	timestamp: str
+	createdAt: str
 	saved: bool
 	distributed: bool
 	seen: bool
@@ -95,6 +101,8 @@ class ReplyMessage(TypedDict, total=False):
 	_id: str
 	content: str
 	senderId: str
+	username: str
+	createdAt: str
 	files: list[MessageFile]
 
 
@@ -113,6 +121,7 @@ class Message(TypedDict, total=False):
 	avatar: str
 	date: str
 	timestamp: str
+	createdAt: str
 	system: bool
 	saved: bool
 	distributed: bool
@@ -207,7 +216,7 @@ class MarkSeenResponse(TypedDict):
 
 
 class RoomActionResponse(TypedDict):
-	"""Response from room action operations (archive, delete)."""
+	"""Response from an action on a room or a message (archive, delete, spam, unread)."""
 
 	success: bool
 	count: int

@@ -42,11 +42,16 @@ Full documentation: [docs.avunu.net/messaging/docs/](https://docs.avunu.net/mess
 
 - **Chat** is a view of Communication and its default: one thread per medium and phone number or e-mail address, unanswered threads first and then the newest, with unread counts and a search across conversations.
 - Show all messages, or only Email, SMS or Phone.
-- Reply in a rich-text box: Enter sends, Shift+Enter starts a new line, and a message's **Reply** action quotes it. A reply goes out by the thread's medium, as an SMS or as an e-mail with your signature, and marks the message it answers as Replied. Received attachments show in the thread.
-- New messages appear as they arrive, without a reload. With push notifications turned on, users also get a browser notification for each message received, even with the tab closed.
+- Reply in a rich-text box: Enter sends, Shift+Enter starts a new line, and a message's **Reply** action quotes it. A reply goes out by the thread's medium, as an SMS or as an e-mail with your signature, and marks the message it answers as Replied. Files attached in the reply box go with it: in the e-mail, or as an MMS through Twilio. Attachments show in the thread.
+- New messages appear as they arrive, without a reload. With push notifications turned on, users also get a browser notification for each message received, even with the tab closed; a click on it opens the conversation.
 - A contact panel shows the contact behind a thread, their e-mail addresses and phone numbers and the documents linked to the conversation, or offers to create the contact.
-- Archive a thread (close every message in it) or delete it. Each message links to its Communication and the document it refers to.
+- Right-click a thread, or open its menu, to see the contact, mark it read or unread, archive it, mark it as spam or delete it. Right-click a message to reply to it, copy its text, see its details, open its Communication or delete it.
+- **Inbox**, **Archived** and **Spam** folders. An archived thread returns to the inbox when a new message arrives. Marking an e-mail thread as spam also adds an Email Rule for its sender, so later messages arrive as spam and send no notification.
 - The chat follows the desk's light or dark theme.
+
+### Group members
+
+- The **Email Group** and **Messaging Group** forms list their members with search, subscription status and pages. Add contacts by name, address, number or company, or paste a list of addresses; remove members, or unsubscribe them from an Email Group, one at a time or together. Needs Frappe 16.60 or later.
 
 ### SMS through Twilio
 
@@ -58,6 +63,7 @@ Full documentation: [docs.avunu.net/messaging/docs/](https://docs.avunu.net/mess
 
 - Saving a Contact rewrites its phone numbers in E.164 form (using the contact's address country, else the site's), removes duplicate numbers and e-mail addresses, and, with **Enable Phone Number Validation**, checks new and changed numbers with Twilio Lookup and records whether each is valid and its line type (mobile, landline, VoIP and so on). The primary phone and primary mobile then move to valid numbers.
 - A **Consented to receive SMS** check on each Contact decides who may receive group texts.
+- The **Contact Spreadsheet** report lists contacts in a grid that is edited in place: names, primary e-mail address, mobile and phone, company, designation, salutation, gender, SMS consent and subscription. Each change is saved as it is made, with the same checks as the form. Filter by group, or by who has no address, number or consent; tick several contacts to set a value for all of them or add them to a group.
 
 ### Groups, group texts and newsletters
 
@@ -101,17 +107,20 @@ Everything is in **Messaging Settings**:
 - **Phone numbers:** set the country in **System Settings** (numbers without a country code are read in it) and tick **Enable Phone Number Validation** to check numbers with Twilio Lookup, which Twilio charges for.
 - **Groups:** choose a **Messaging Group for All Contacts** to put every contact in one group as it is saved.
 - **Push notifications:** tick **Enable Push Notifications**, enter a **VAPID Contact Email** and click **Generate VAPID Keys**. Each user then turns notifications on from the banner in the chat view and allows them in the browser.
-- **Who can use the chat:** it shows every Communication on the site, so it is for **System Manager** and **Inbox User**. An Inbox User can read, reply and delete conversations but not archive them. See [who can use it](docs/chat.md#who-can-use-it).
+- **Who can use the chat:** it shows every Communication on the site, so it is for **System Manager** and **Inbox User**. An Inbox User can read, reply and delete conversations but not archive them or mark them as spam. See [who can use it](docs/chat.md#who-can-use-it).
 - **Group texts and Messaging Groups:** **System Manager**, **Newsletter Manager** and **Marketing Manager**.
 
 ## How It Works
 
-- Installing the app adds a **Chat** view to Frappe's list of views and makes it Communication's default view, through property setters that `bench migrate` restores. The desk bundle, built with Vite, mounts a Vue app on [vue-advanced-chat](https://github.com/advanced-chat/vue-advanced-chat) (a copy is kept in `vendor/`) with a frappe-ui editor for replies.
+- Installing the app adds a **Chat** view to Frappe's list of views and makes it Communication's default view, through property setters that `bench migrate` restores. The desk bundle, built with Vite, mounts a Vue app on [Advanced Chat](https://www.npmjs.com/package/@advanced-chat/components) with a frappe-ui editor for replies.
 - The view reads and writes through the whitelisted functions in `messaging.messaging.api.chat`, which check that the user may read, write or delete every Communication. Threads are grouped by medium and phone number or e-mail address, so a thread's ID looks like `SMS:+15551234567` or `Email:user@example.com`.
 - After each Communication is inserted, the app publishes a realtime event to users who can read Communications, and for a received one queues a Web Push notification to every subscribed user who may read it.
 - SMS sending is the `send_sms` hook (`messaging.messaging.api.twilio_sms`). The webhook (`messaging.messaging.api.twilio_webhook.sms`) is open to Guest, as Twilio calls it without a session, and accepts only a POST with a valid `X-Twilio-Signature` for the configured auth token.
 - `extend_doctype_class` extends Contact (numbers, consent and groups), Contact Phone and the newsletter app's Newsletter (merge tags, rendered in Frappe's sandboxed Jinja with the contact's fields as values).
+- The Contact Spreadsheet is a script report that saves each cell through the Contact document (`messaging.messaging.report.contact_spreadsheet`), so only contacts the user may read are listed and only those they may write change.
 - A scheduler job sends scheduled group texts when their time comes.
+
+- On Frappe 16.60 and later, the Email Group and Messaging Group forms show a members editor, a Vue island (`islands/`) that `bench build` compiles with the bench's own Frappe. On an older version, or when it was not built, the forms keep Frappe's fields.
 
 [The chat view](docs/chat.md) describes the API and the front end in more detail.
 
@@ -121,10 +130,10 @@ Everything is in **Messaging Settings**:
 - Group texts reach only numbers Twilio Lookup has marked valid, so **Enable Phone Number Validation** must be on, and each contact needs a primary mobile and SMS consent.
 - The chat shows every Communication on the site and has no per-user or per-team inboxes; users who may not read all Communications cannot open it.
 - The thread list has no button for a new conversation. The view's menu has **New Email**, which opens Frappe's e-mail dialog; a first text to a number is sent outside the chat. Replies then continue in the chat.
-- Files picked with the reply box's attach button are not uploaded or sent yet; send attachments from the document's e-mail dialog. The thread menu's **Mark as Unread** only shows a message and leaves the thread as it is.
-- In the dark theme, your own messages show light text on a light-blue bubble, which is hard to read.
+- Files go out by text message only with **Send via Twilio** on, at most 10 files and 5 MB a message, and only to numbers that can receive MMS. Twilio fetches them from the site, so the site must be reachable from the internet; each link is signed and ends after 24 hours.
+- The chat is built on a release candidate of Advanced Chat 3, pinned to an exact version.
 - The thread list is built from every Communication that matches the filter each time it loads, so it slows down on a site with a very large number of them.
-- Push notifications need a browser that supports Web Push and a site served over HTTPS.
+- Push notifications need a browser that supports Web Push, outside its private windows, and a site served over HTTPS.
 - Merge tags work in e-mail newsletters only. Group texts are sent as written, the same text to every recipient.
 - The webhook rebuilds its URL from Cloudflare's `Cf-Visitor` header to check the signature. Behind another proxy that ends TLS, make sure the site sees the `https` URL Twilio called, or signatures will not match.
 
@@ -152,7 +161,7 @@ The managed files, checks and release flow are described in the [app standards d
 
 <!-- frappe-nix:end development -->
 
-The vendored chat library, the build and the API are described in [the chat view](docs/chat.md) and [`vendor/vue-advanced-chat/`](vendor/vue-advanced-chat/).
+The front end, the build and the API are described in [the chat view](docs/chat.md).
 
 <!-- frappe-nix:begin license -->
 

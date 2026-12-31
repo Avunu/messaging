@@ -10,6 +10,14 @@
  * This follows the same pattern as KanbanView, CalendarView, etc.
  */
 
+// Stylesheets first: the chat's own components, imported below, restyle what these reset.
+// The chat component's stylesheet, scoped under .messaging-chat-root like the ones below.
+import "@advanced-chat/components/styles";
+
+// frappe-ui Tailwind styles (processed by PostCSS/Tailwind pipeline, scoped under .messaging-chat-root).
+// The editor's own styles come with `frappe-ui/editor`, which ChatFooter imports.
+import "frappe-ui/style.css";
+
 import type {
 	CommunicationComposer,
 	FrappeGenerateRouteItem,
@@ -20,15 +28,14 @@ import type {
 	Page,
 	PageContainerElement,
 } from "frappe-types";
+import { AdvancedChatPlugin } from "@advanced-chat/components";
 import { createApp, h, type Component, type App } from "vue";
 import ChatViewComponent from "./ChatView.vue";
-
-// frappe-ui Tailwind styles (processed by PostCSS/Tailwind pipeline, scoped under .messaging-chat-root).
-// The editor's own styles come with `frappe-ui/editor`, which ChatFooter imports.
-import "frappe-ui/style.css";
+import { chatStrings } from "./theme";
 import {
 	isPushSupported,
 	getPermissionState,
+	listenForNotificationClicks,
 	registerServiceWorker,
 	subscribeToPush,
 	unsubscribeFromPush,
@@ -309,17 +316,22 @@ class ChatView {
 			render: () => h(ChatViewComponent as Component),
 		});
 
+		this.vueApp.use(AdvancedChatPlugin({ localization: "en", strings: chatStrings() }));
+
 		this.vueApp.mount(this.container);
 	}
 
 	/**
 	 * Size the chat to the viewport below its own top edge, so the reply box at its foot stays on
-	 * screen whatever the desk's header and the push banner above it take.
+	 * screen whatever the desk's header and the push banner above it, and a phone's tab bar below
+	 * it, take.
 	 */
 	fit_height(): void {
 		if (!this.container) return;
 		const top = this.container.getBoundingClientRect().top + window.scrollY;
-		this.container.style.height = `calc(100vh - ${Math.round(top) + CHAT_BOTTOM_GAP}px)`;
+		// Frappe 16's tab bar, shown on a phone and laid over the foot of the page.
+		const tabBar = document.querySelector(".desk-mobile-nav > nav")?.clientHeight ?? 0;
+		this.container.style.height = `calc(100dvh - ${Math.round(top) + CHAT_BOTTOM_GAP + tabBar}px)`;
 	}
 
 	refresh(): void {
@@ -460,6 +472,9 @@ if (frappe.views.view_icon_map) frappe.views.view_icon_map[CHAT_VIEW] = "message
 
 // Initialize ListViewSelect extension
 extendListViewSelect();
+
+// The bundle is on every page of the desk, so any open tab can show a notification's conversation.
+listenForNotificationClicks();
 
 // ============================================================================
 // Exports
