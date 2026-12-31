@@ -103,6 +103,7 @@ class TestSendPush(IntegrationTestCase):
 				self.assertEqual(self.send(), 3)
 		payload = json.loads(webpush.call_args.kwargs["data"])
 		self.assertEqual(payload["tag"], "messaging-chat-SMS:+12025550100")
+		self.assertEqual(payload["url"], "/desk/communication/view/chat#room=SMS%3A%2B12025550100")
 		self.assertEqual(webpush.call_args.kwargs["vapid_claims"], {"sub": "mailto:ops@example.com"})
 
 	def test_expired_subscriptions_are_deleted_and_failures_logged(self) -> None:

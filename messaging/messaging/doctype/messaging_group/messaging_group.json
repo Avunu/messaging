@@ -10,6 +10,8 @@
   "title",
   "email_group",
   "members",
+  "messaging_members_section",
+  "messaging_members_html",
   "connections_tab"
  ],
  "fields": [
@@ -41,6 +43,17 @@
    "fieldtype": "Tab Break",
    "label": "Connections",
    "show_dashboard": 1
+  },
+  {
+   "fieldname": "messaging_members_section",
+   "fieldtype": "Section Break",
+   "hidden": 1
+  },
+  {
+   "fieldname": "messaging_members_html",
+   "fieldtype": "HTML",
+   "hidden": 1,
+   "label": "Members"
   }
  ],
  "grid_page_length": 50,
@@ -54,7 +67,7 @@
    "table_fieldname": "messaging_group"
   }
  ],
- "modified": "2026-02-06 12:29:37.769877",
+ "modified": "2026-12-30 09:00:00.000000",
  "modified_by": "kevin@avu.nu",
  "module": "Messaging",
  "name": "Messaging Group",

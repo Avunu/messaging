@@ -7,12 +7,14 @@ Shared functions used across retrieve, send, and formatting modules.
 """
 
 from datetime import datetime, timedelta
+from email.utils import getaddresses
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.permissions import get_role_permissions
-from frappe.query_builder import DocType
-from frappe.utils import get_datetime, get_url, now_datetime
+from frappe.query_builder import DocType, Order
+from frappe.utils import get_datetime, get_system_timezone, get_url, now_datetime
 
 from messaging.messaging.api.chat.types import LastMessage, Room, RoomUser, UserStatus
 
@@ -132,6 +134,103 @@ def parse_room_id(room_id: str) -> dict[str, str | None]:
 	return result
 
 
+def room_identifier(comm: dict[str, Any]) -> str:
+	"""
+	The address or number that says which conversation a Communication belongs to.
+
+	A received message belongs to its sender, a sent one to its first recipient, and an SMS or
+	call to its number. The room list groups by this, and every action on a room uses it too, so
+	an action changes the messages the room was built from and no others.
+
+	Args:
+		comm: Row with communication_medium, phone_no, sent_or_received, sender and recipients
+
+	Returns:
+		The identifier, or an empty string
+	"""
+	if comm.get("communication_medium") in ("SMS", "Phone"):
+		return comm.get("phone_no") or ""
+	if comm.get("sent_or_received") == "Received":
+		return comm.get("sender") or ""
+	return (comm.get("recipients") or "").split(",")[0].strip()
+
+
+def involves(comm: dict[str, Any], identifier: str) -> bool:
+	"""
+	Whether a Communication was sent by, or to, exactly `identifier`.
+
+	Args:
+		comm: Row with communication_medium, phone_no, sender and recipients
+		identifier: Phone number or email address
+
+	Returns:
+		True for the number's messages, or for an email that names the address
+	"""
+	if comm.get("communication_medium") in ("SMS", "Phone"):
+		return comm.get("phone_no") == identifier
+	fields = [comm.get("sender") or "", comm.get("recipients") or ""]
+	addresses = {address.lower() for _name, address in getaddresses(fields)}
+	wanted = {address.lower() for _name, address in getaddresses([identifier])}
+	return bool(addresses & wanted)
+
+
+def get_room_communications(room_id: str) -> list[dict[str, Any]]:
+	"""
+	The Communications a room is built from, newest first.
+
+	Args:
+		room_id: The room identifier (format: medium:identifier)
+
+	Returns:
+		Rows with name, seen, status, email_status and the fields room_identifier reads
+	"""
+	room = parse_room_id(room_id)
+	medium, identifier = room["medium"], room["identifier"]
+	if not medium or not identifier:
+		return []
+
+	Communication = DocType("Communication")
+	query = (
+		frappe.qb.from_(Communication)
+		.select(
+			Communication.name,
+			Communication.communication_medium,
+			Communication.phone_no,
+			Communication.sent_or_received,
+			Communication.sender,
+			Communication.recipients,
+			Communication.seen,
+			Communication.status,
+			Communication.email_status,
+		)
+		.where(Communication.communication_type == "Communication")
+		.where(Communication.communication_medium == medium)
+		.orderby(Communication.communication_date, order=Order.desc)
+	)
+	if medium in ("SMS", "Phone"):
+		query = query.where(Communication.phone_no == identifier)
+	else:
+		# The LIKE only narrows the rows: it also matches a longer address that contains this one.
+		query = query.where(
+			(Communication.sender == identifier) | (Communication.recipients.like(f"%{identifier}%"))
+		)
+
+	wanted = identifier.lower()
+	return [row for row in query.run(as_dict=True) if room_identifier(row).lower() == wanted]
+
+
+def iso_datetime(value: datetime | None) -> str:
+	"""
+	A Communication's date as ISO 8601 with its UTC offset.
+
+	Frappe stores datetimes in the site's time zone without saying so; the browser needs the
+	offset to show the time in the reader's own.
+	"""
+	if not value:
+		return ""
+	return value.replace(tzinfo=ZoneInfo(get_system_timezone())).isoformat()
+
+
 def get_contact_from_identifier(medium: str, identifier: str) -> dict[str, Any] | None:
 	"""
 	Look up contact information from phone/email.
@@ -192,7 +291,7 @@ def build_room_from_thread(thread: dict[str, Any], current_user_id: str) -> Room
 		current_user_id: Current user's ID
 
 	Returns:
-		Room dict matching vue-advanced-chat format
+		Room dict as types.py describes it
 	"""
 	medium = thread.get("communication_medium", "Email")
 
@@ -267,11 +366,13 @@ def build_room_from_thread(thread: dict[str, Any], current_user_id: str) -> Room
 	has_unreplied = thread.get("_has_unreplied", False)
 
 	last_message: LastMessage = {
+		"name": str(thread.get("name") or ""),
 		"content": last_message_content,
 		"senderId": last_message_sender,
 		"timestamp": thread.get("communication_date", "").strftime("%-m/%-d/%y %-I:%M %p")
 		if thread.get("communication_date")
 		else "",
+		"createdAt": iso_datetime(thread.get("communication_date")),
 		"seen": bool(thread.get("seen")),
 		"new": not bool(thread.get("seen")) and thread.get("sent_or_received") == "Received",
 	}

@@ -18,7 +18,9 @@ export default {
 		tailwindcss,
 		autoprefixer,
 		postcssPrefixSelector({
-			prefix: ".messaging-chat-root",
+			// :where() adds no specificity: Tailwind's element resets (button, select) would
+			// otherwise outrank the single-class rules of the chat's own components.
+			prefix: ":where(.messaging-chat-root)",
 			transform: function (prefix, selector, _prefixedSelector) {
 				// Don't prefix selectors for popovers/dropdowns that render outside the root
 				if (
@@ -32,9 +34,9 @@ export default {
 
 				// Popover content also needs to match without the prefix
 				const popoverSelectors = [
-					"#frappeui-popper-root " + selector,
-					"[data-tippy-root] " + selector,
-					"[data-reka-popper-content-wrapper] " + selector,
+					":where(#frappeui-popper-root) " + selector,
+					":where([data-tippy-root]) " + selector,
+					":where([data-reka-popper-content-wrapper]) " + selector,
 				];
 
 				return [prefix + " " + selector, ...popoverSelectors].join(", ");

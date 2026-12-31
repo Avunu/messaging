@@ -1,11 +1,11 @@
 <template>
-	<div v-if="roomId" class="chat-footer-wrapper" :class="{ 'chat-dark': isDark }">
+	<div v-if="roomId" class="chat-footer-wrapper">
 		<!-- Reply preview -->
 		<div v-if="replyMessage" class="reply-preview">
 			<div class="reply-preview-bar" />
 			<div class="reply-preview-content">
 				<span class="reply-preview-sender">{{ replyMessage.username || replyMessage.senderId }}</span>
-				<p class="reply-preview-text" v-html="truncatedReplyContent" />
+				<p class="reply-preview-text">{{ truncatedReplyContent }}</p>
 			</div>
 			<button class="reply-preview-close" @click="$emit('clear-reply')" :title="__('Cancel reply')">
 				&times;
@@ -23,7 +23,14 @@
 				/>
 				<span v-else class="file-preview-icon">📎</span>
 				<span class="file-preview-name">{{ file.name }}</span>
-				<button class="file-preview-remove" @click="removeFile(index)">&times;</button>
+				<button
+					class="file-preview-remove"
+					:disabled="uploading"
+					:title="__('Remove')"
+					@click="removeFile(index)"
+				>
+					&times;
+				</button>
 			</div>
 		</div>
 
@@ -59,10 +66,10 @@
 				</button>
 				<button
 					class="footer-action-btn send-btn"
-					:class="{ 'send-disabled': isEmpty }"
-					:disabled="isEmpty"
+					:class="{ 'send-disabled': isEmpty || uploading }"
+					:disabled="isEmpty || uploading"
 					@click="sendMessage"
-					:title="__('Send message')"
+					:title="uploading ? __('Uploading files...') : __('Send message')"
 				>
 					<svg
 						width="20"
@@ -85,14 +92,11 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, computed, watch, nextTick } from "vue";
+import { defineComponent, ref, computed, watch, nextTick, type PropType } from "vue";
 import { Editor, EditorContent, Link, Placeholder, StarterKit } from "frappe-ui/editor";
-import type { ReplyMessage, MessageFile } from "./types";
-
-/** Extended reply message with optional username for display */
-interface ReplyMessageWithUsername extends ReplyMessage {
-	username?: string;
-}
+import { plainText } from "./adapter";
+import { uploadFile } from "./upload";
+import type { ReplyMessage, MessageFile, SendMessageEvent } from "./types";
 
 interface FileWithPreview {
 	name: string;
@@ -100,7 +104,8 @@ interface FileWithPreview {
 	size: number;
 	file: File;
 	preview?: string;
-	loading?: boolean;
+	/** Set once it is uploaded, so that sending again does not upload it again. */
+	uploaded?: MessageFile;
 }
 
 export default defineComponent({
@@ -111,6 +116,11 @@ export default defineComponent({
 	},
 
 	props: {
+		/** Sends a message. Resolves to whether that worked; if not, the box shows it again. */
+		send: {
+			type: Function as PropType<(event: SendMessageEvent) => Promise<boolean>>,
+			required: true,
+		},
 		/** The current room ID */
 		roomId: {
 			type: String,
@@ -118,13 +128,8 @@ export default defineComponent({
 		},
 		/** The message being replied to, if any */
 		replyMessage: {
-			type: Object as () => ReplyMessageWithUsername | null,
+			type: Object as () => ReplyMessage | null,
 			default: null,
-		},
-		/** Whether the theme is dark */
-		isDark: {
-			type: Boolean,
-			default: false,
 		},
 		/** Placeholder text for the editor */
 		placeholder: {
@@ -133,7 +138,7 @@ export default defineComponent({
 		},
 	},
 
-	emits: ["send-message", "clear-reply", "typing"],
+	emits: ["clear-reply", "typing"],
 
 	setup(props, { emit }) {
 		const editorRef = ref<InstanceType<typeof Editor> | null>(null);
@@ -141,6 +146,7 @@ export default defineComponent({
 		const editorContent = ref("");
 		const currentHtml = ref("");
 		const files = ref<FileWithPreview[]>([]);
+		const uploading = ref(false);
 
 		// Bold, italic, lists, quotes and links: no headings (not useful in chat). frappe-ui's
 		// StarterKit has no code blocks, and its editor shows no toolbar unless asked to.
@@ -148,26 +154,20 @@ export default defineComponent({
 
 		// Check if the editor is empty (only whitespace or empty HTML tags)
 		const isEmpty = computed(() => {
-			const text = stripHtml(currentHtml.value).trim();
+			const text = plainText(currentHtml.value).trim();
 			return text.length === 0 && files.value.length === 0;
 		});
 
 		// Truncate reply content for preview
 		const truncatedReplyContent = computed(() => {
 			if (!props.replyMessage?.content) return "";
-			const text = stripHtml(props.replyMessage.content);
+			const text = plainText(props.replyMessage.content);
 			return text.length > 100 ? text.substring(0, 100) + "..." : text;
 		});
 
-		function stripHtml(html: string): string {
-			const tmp = document.createElement("div");
-			tmp.innerHTML = html;
-			return tmp.textContent || tmp.innerText || "";
-		}
-
 		function onEditorChange(html: string | null): void {
 			currentHtml.value = html ?? "";
-			emit("typing", stripHtml(currentHtml.value).trim());
+			emit("typing", plainText(currentHtml.value).trim());
 		}
 
 		function handleKeydown(e: KeyboardEvent): void {
@@ -186,29 +186,47 @@ export default defineComponent({
 			}
 		}
 
-		function sendMessage(): void {
-			if (isEmpty.value) return;
+		async function sendMessage(): Promise<void> {
+			if (isEmpty.value || uploading.value) return;
+
+			// The conversation can change while the files upload; the message stays in this one.
+			const { roomId, replyMessage } = props;
 
 			const content = currentHtml.value;
-			const messageFiles: MessageFile[] = files.value.map((f) => ({
-				name: f.name,
-				type: f.type,
-				extension: f.name.split(".").pop() || "",
-				url: "", // Will be populated after upload
-				size: f.size,
-			}));
+			uploading.value = true;
+			try {
+				await uploadAll();
+			} catch (error) {
+				// The message stays in the box, to send again or without the file.
+				console.error("Failed to upload files:", error);
+				frappe.show_alert({ message: (error as Error).message, indicator: "red" });
+				return;
+			} finally {
+				uploading.value = false;
+			}
 
-			emit("send-message", {
-				roomId: props.roomId,
-				content: stripHtml(content).trim() ? content : "",
-				files: messageFiles,
-				replyMessage: props.replyMessage || undefined,
-			});
-
-			// Clear editor
+			const sending = files.value;
 			clearEditor();
 			files.value = [];
-			emit("clear-reply");
+			const sent = await props.send({
+				roomId,
+				content: plainText(content).trim() ? content : "",
+				files: sending.flatMap(({ uploaded }) => uploaded ?? []),
+				replyMessage: replyMessage || undefined,
+			});
+			if (!sent && isEmpty.value && props.roomId === roomId) {
+				editorRef.value?.editor?.commands.setContent(content);
+				currentHtml.value = content;
+				files.value = sending;
+			}
+		}
+
+		/** One after the other: frappe would write two files of the same name into one. */
+		async function uploadAll(): Promise<void> {
+			for (const file of files.value) {
+				// oxlint-disable-next-line no-await-in-loop
+				file.uploaded ??= await uploadFile(file.file);
+			}
 		}
 
 		function clearEditor(): void {
@@ -290,6 +308,7 @@ export default defineComponent({
 			currentHtml,
 			files,
 			isEmpty,
+			uploading,
 			truncatedReplyContent,
 			extensions,
 			onEditorChange,
@@ -311,7 +330,7 @@ export default defineComponent({
 
 .chat-footer-wrapper {
 	/* Private --chat-* token layer, defined once as Frappe equivalents so it
-	   follows the active theme automatically (no .chat-dark overrides). */
+	   follows the active theme automatically . */
 	--chat-footer-bg: var(--card-bg);
 	--chat-input-bg: var(--control-bg);
 	--chat-file-bg: var(--subtle-fg);
@@ -343,7 +362,7 @@ export default defineComponent({
 	width: 3px;
 	min-height: 100%;
 	align-self: stretch;
-	background: var(--primary);
+	background: var(--chat-text-color);
 	border-radius: 2px;
 	flex-shrink: 0;
 }
@@ -357,7 +376,7 @@ export default defineComponent({
 .reply-preview-sender {
 	font-size: var(--text-xs);
 	font-weight: var(--weight-semibold);
-	color: var(--primary);
+	color: var(--chat-text-color);
 	display: block;
 	margin-bottom: 2px;
 }

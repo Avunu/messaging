@@ -3,7 +3,7 @@
 """
 Chat API endpoints for Frappe Communications.
 
-This module provides whitelist API endpoints for the vue-advanced-chat frontend,
+This module provides whitelisted API endpoints for the chat front end,
 enabling a chat-like interface for email and SMS communications.
 
 The implementation is split across several modules:
@@ -26,15 +26,20 @@ from messaging.messaging.api.chat.retrieve import get_messages as _get_messages
 from messaging.messaging.api.chat.retrieve import get_rooms as _get_rooms
 from messaging.messaging.api.chat.retrieve import get_unread_count as _get_unread_count
 from messaging.messaging.api.chat.send import archive_room as _archive_room
+from messaging.messaging.api.chat.send import delete_message as _delete_message
 from messaging.messaging.api.chat.send import delete_room as _delete_room
 from messaging.messaging.api.chat.send import mark_messages_seen as _mark_messages_seen
+from messaging.messaging.api.chat.send import mark_room_unread as _mark_room_unread
 from messaging.messaging.api.chat.send import send_message as _send_message
+from messaging.messaging.api.chat.send import set_room_spam as _set_room_spam
+from messaging.messaging.api.chat.send import unarchive_room as _unarchive_room
 from messaging.messaging.api.chat.types import (
 	CurrentUser,
 	MarkSeenResponse,
 	MessagesResponse,
 	Room,
 	RoomActionResponse,
+	RoomFolder,
 	RoomsResponse,
 	SendMessageResponse,
 )
@@ -56,7 +61,7 @@ def get_current_user() -> CurrentUser:
 	Get information about the currently logged-in user.
 
 	Returns:
-		CurrentUser dict with user details for vue-advanced-chat
+		CurrentUser dict with user details
 	"""
 	_require("read")
 	return _get_current_user()
@@ -68,6 +73,7 @@ def get_rooms(
 	limit: int = 20,
 	search: str = "",
 	medium: str = "All",
+	folder: RoomFolder = "All",
 ) -> RoomsResponse:
 	"""
 	Get list of chat rooms (conversation threads).
@@ -77,12 +83,13 @@ def get_rooms(
 		limit: Number of rooms per page
 		search: Search query for filtering rooms
 		medium: Filter by communication medium (Email, SMS, All)
+		folder: "Inbox" leaves out archived and spam rooms, "Archived" and "Spam" list only those
 
 	Returns:
 		RoomsResponse with list of rooms and pagination info
 	"""
 	_require("read")
-	return _get_rooms(page=page, limit=limit, search=search, medium=medium)
+	return _get_rooms(page=page, limit=limit, search=search, medium=medium, folder=folder)
 
 
 @frappe.whitelist()
@@ -122,7 +129,7 @@ def send_message(
 	Args:
 		room_id: The room identifier
 		content: Message content
-		files: List of file attachments (JSON string or list)
+		files: The files to send, each a dict with the `url` upload_file gave it (JSON string or list)
 		reply_message_id: Communication name of message being replied to
 		subject: Email subject (optional, auto-generated if empty)
 
@@ -196,6 +203,82 @@ def archive_room(room_id: str) -> RoomActionResponse:
 	"""
 	_require("write")
 	return _archive_room(room_id=room_id)
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_room_unread(room_id: str) -> RoomActionResponse:
+	"""
+	Mark a room's latest received message as unseen.
+
+	Args:
+		room_id: The room identifier
+
+	Returns:
+		RoomActionResponse with success status and count of updated messages
+	"""
+	# The reverse of mark_messages_seen, so it needs what that needs.
+	_require("read")
+	return _mark_room_unread(room_id=room_id)
+
+
+@frappe.whitelist(methods=["POST"])
+def unarchive_room(room_id: str) -> RoomActionResponse:
+	"""
+	Return an archived room to the inbox.
+
+	Args:
+		room_id: The room identifier
+
+	Returns:
+		RoomActionResponse with success status and count of updated messages
+	"""
+	_require("write")
+	return _unarchive_room(room_id=room_id)
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_room_spam(room_id: str) -> RoomActionResponse:
+	"""
+	Mark a room's sender as spam, for the messages it has and an email sender's later ones.
+
+	Args:
+		room_id: The room identifier
+
+	Returns:
+		RoomActionResponse with success status and count of updated messages
+	"""
+	_require("write")
+	return _set_room_spam(room_id=room_id, spam=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def unmark_room_spam(room_id: str) -> RoomActionResponse:
+	"""
+	Take a room's spam mark back and stop marking its sender's later emails.
+
+	Args:
+		room_id: The room identifier
+
+	Returns:
+		RoomActionResponse with success status and count of updated messages
+	"""
+	_require("write")
+	return _set_room_spam(room_id=room_id, spam=False)
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_message(name: str) -> RoomActionResponse:
+	"""
+	Delete one message of a conversation (moves it to Deleted Documents).
+
+	Args:
+		name: The Communication's name
+
+	Returns:
+		RoomActionResponse with success status and count of deleted messages
+	"""
+	_require("delete")
+	return _delete_message(name=name)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -275,13 +358,30 @@ def _send_push_for_received(
 				body=body,
 				room_id=room_id,
 				communication_name=doc_name,
-				url="/app/communication/view/chat",
 			)
 		except Exception as e:
 			frappe.log_error(
 				f"Push notification failed for user {user}: {e}",
 				"Push Notification Error",
 			)
+
+
+def _is_spam(doc: Any) -> bool:
+	"""Whether a received Communication is from a sender the chat lists under Spam."""
+	if doc.email_status == "Spam":
+		return True
+	# frappe's Email Rule covers email; a number is spam while one of its messages is marked.
+	return doc.communication_medium in ("SMS", "Phone") and bool(
+		doc.phone_no
+		and frappe.db.exists(
+			"Communication",
+			{
+				"communication_medium": doc.communication_medium,
+				"phone_no": doc.phone_no,
+				"email_status": "Spam",
+			},
+		)
+	)
 
 
 def notify_new_communication(doc: Any, method: str | None = None) -> None:
@@ -316,8 +416,8 @@ def notify_new_communication(doc: Any, method: str | None = None) -> None:
 		after_commit=True,
 	)
 
-	# Send push notifications for received messages
-	if doc.sent_or_received == "Received":
+	# Send push notifications for received messages, except from a sender marked as spam
+	if doc.sent_or_received == "Received" and not _is_spam(doc):
 		frappe.enqueue(
 			_send_push_for_received,
 			queue="short",

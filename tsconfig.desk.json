@@ -12,7 +12,6 @@
 		"messaging/www/**",
 		"**/web_form/**",
 		"messaging/templates/**",
-		"messaging/public/js/chat/**",
-		"vendor/**"
+		"messaging/public/js/chat/**"
 	]
 }

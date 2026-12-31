@@ -8,15 +8,15 @@ app_name = "messaging"
 app_publisher = "Avunu LLC"
 app_title = "Messaging"
 
-# Frappe's About dialog takes the logo from here. not_listed keeps the app off the apps screen.
-# app_logo_url would change the site's own logo.
+# The app's place on the apps screen, and the logo frappe's About dialog shows. app_logo_url would
+# change the site's own logo.
 add_to_apps_screen = [
 	{
 		"name": "messaging",
 		"logo": "/assets/messaging/images/messaging-logo.svg",
 		"title": "Messaging",
-		"route": "/desk",
-		"has_permission": "messaging.apps_screen.not_listed",
+		"route": "/desk/messaging",
+		"has_permission": "messaging.apps_screen.has_permission",
 	}
 ]
 
@@ -37,6 +37,8 @@ doc_events = {
 doctype_js = {
 	"Contact": "public/js/contact.js",
 	"Communication": "public/js/communication.js",
+	"Email Group": "public/js/group_members.js",
+	"Messaging Group": "public/js/group_members.js",
 }
 doctype_list_js = {
 	"Contact": "public/js/contact_list.js",
@@ -46,6 +48,12 @@ extend_doctype_class = {
 	"Contact": "messaging.messaging.custom.contact.Contact",
 	"Contact Phone": "messaging.messaging.custom.contact_phone.ContactPhone",
 	"Newsletter": "messaging.messaging.custom.newsletter.Newsletter",
+}
+# The tags the ui_text_editor app's merge tag picker offers in a Newsletter. Unread without that app.
+merge_tag_sources = {
+	"Newsletter": {
+		"message": {"method": "messaging.messaging.custom.newsletter.merge_tags"},
+	},
 }
 required_apps = ["newsletter"]
 send_sms = ["messaging.messaging.api.twilio_sms.send_sms"]

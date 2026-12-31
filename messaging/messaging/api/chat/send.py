@@ -12,16 +12,30 @@ from typing import Any, Literal, cast
 
 import frappe
 from frappe import _
+from frappe.core.doctype.file.file import File
 from frappe.query_builder import DocType, Order
 from frappe.utils import get_datetime, now_datetime
 
+from messaging.messaging.api.chat.attachments import (
+	attach_files,
+	message_files,
+	resolve_files,
+	signed_link,
+	sms_files_error,
+)
 from messaging.messaging.api.chat.formatting import (
 	build_quoted_reply,
 	html_to_plain_text,
+	message_text,
 	plain_text_to_html,
 	sms_text,
 )
-from messaging.messaging.api.chat.helpers import get_user_avatar, parse_room_id
+from messaging.messaging.api.chat.helpers import (
+	get_room_communications,
+	get_user_avatar,
+	iso_datetime,
+	parse_room_id,
+)
 from messaging.messaging.api.chat.types import (
 	MarkSeenResponse,
 	Message,
@@ -80,6 +94,7 @@ def _send_sms(
 	ref_dt: str | None,
 	ref_name: str | None,
 	reply_message_id: str,
+	files: list[File],
 ) -> Any:
 	"""Send SMS message and return Communication doc."""
 	current_user_id = frappe.session.user
@@ -99,14 +114,18 @@ def _send_sms(
 			"reference_doctype": ref_dt,
 			"reference_name": ref_name,
 			"in_reply_to": reply_message_id,
+			"has_attachment": int(bool(files)),
 		}
 	)
 	comm_doc.insert(ignore_permissions=True)
+	# The uploads' own records: a copy attach_files makes is not committed when Twilio asks for it.
+	media_urls = [signed_link(file) for file in files]
+	attach_files(files, str(comm_doc.name))
 
 	try:
 		from messaging.messaging.api.twilio_sms import send_sms
 
-		result = send_sms([identifier], content, success_msg=False)
+		result = send_sms([identifier], content, success_msg=False, media_urls=media_urls)
 		if result["success"]:
 			comm_doc.db_set("delivery_status", "Sent")
 		else:
@@ -131,7 +150,8 @@ def _send_email(
 	reply_content_for_quote: str | None,
 	reply_sender_for_quote: str | None,
 	reply_date_for_quote: Any,
-	email_signature: str = "",
+	email_signature: str,
+	files: list[File],
 ) -> Any:
 	"""Send email message and return Communication doc."""
 	from frappe.email.doctype.email_account.email_account import EmailAccount
@@ -190,10 +210,12 @@ def _send_email(
 			"message_id": new_message_id,
 			"in_reply_to": reply_message_id,
 			"status": "Linked",
+			"has_attachment": int(bool(files)),
 		}
 	)
 	comm_doc.insert(ignore_permissions=True)
 	comm_name = str(comm_doc.name)
+	attachments = [{"fid": name} for name in attach_files(files, comm_name)]
 
 	try:
 		frappe.sendmail(
@@ -207,6 +229,7 @@ def _send_email(
 			in_reply_to=reply_message_id,
 			communication=comm_name,
 			reply_to=reply_to_address,
+			attachments=attachments,
 			delayed=True,
 		)
 	except Exception as e:
@@ -231,7 +254,7 @@ def send_message(
 	Args:
 		room_id: The room identifier
 		content: Message content
-		files: List of file attachments (JSON string or list)
+		files: The files to send, each a dict with the `url` upload_file gave it (JSON string or list)
 		reply_message_id: Communication name of message being replied to
 		subject: Email subject (optional, auto-generated if empty)
 
@@ -246,7 +269,6 @@ def send_message(
 			files = json.loads(files) if files else []
 		except json.JSONDecodeError:
 			files = []
-	files = files or []
 
 	room_parts = parse_room_id(room_id)
 	medium = room_parts.get("medium")
@@ -256,6 +278,13 @@ def send_message(
 
 	if not medium or not identifier:
 		return {"success": False, "message": None, "error": _("Invalid room ID")}
+
+	try:
+		attached = resolve_files(files if isinstance(files, list) else [])
+	except frappe.PermissionError as e:
+		return {"success": False, "message": None, "error": str(e)}
+	if medium == "SMS" and (error := sms_files_error(attached)):
+		return {"success": False, "message": None, "error": error}
 
 	try:
 		Communication = DocType("Communication")
@@ -357,7 +386,9 @@ def send_message(
 
 		# Create and send based on medium
 		if medium == "SMS":
-			comm_doc = _send_sms(sms_text(content), identifier, subject, ref_dt, ref_name, reply_message_id)
+			comm_doc = _send_sms(
+				sms_text(content), identifier, subject, ref_dt, ref_name, reply_message_id, attached
+			)
 		else:
 			# Get user's email signature
 			email_signature = get_user_email_signature(str(current_user_id))
@@ -373,26 +404,12 @@ def send_message(
 				reply_sender_for_quote,
 				reply_date_for_quote,
 				email_signature,
+				attached,
 			)
 
 		# Update original message status
 		if latest_received_name:
 			frappe.db.set_value("Communication", latest_received_name, "status", "Replied")
-
-		# Handle file attachments
-		file_list: list[dict] = files if isinstance(files, list) else []
-		for file_data in file_list:
-			if isinstance(file_data, dict) and file_data.get("name"):
-				frappe.get_doc(
-					{
-						"doctype": "File",
-						"file_name": file_data["name"],
-						"attached_to_doctype": "Communication",
-						"attached_to_name": comm_doc.name,
-						"file_url": file_data.get("url"),
-						"is_private": 1,
-					}
-				).insert(ignore_permissions=True)
 
 		# Build response
 		comm_name = str(comm_doc.name)
@@ -402,11 +419,12 @@ def send_message(
 		message: Message = {
 			"_id": comm_name,
 			"senderId": str(current_user_id or ""),
-			"content": content,
+			"content": message_text(comm_doc.text_content, comm_doc.content, subject, medium),
 			"username": user_fullname,
 			"avatar": get_user_avatar(current_user_id),
 			"date": now_datetime().strftime("%d %b %Y"),
 			"timestamp": now_datetime().strftime("%-I:%M %p"),
+			"createdAt": iso_datetime(now_datetime()),
 			"system": False,
 			"saved": True,
 			"distributed": False,
@@ -416,7 +434,7 @@ def send_message(
 			"failure": False,
 			"disableActions": False,
 			"disableReactions": True,
-			"files": [],
+			"files": message_files(comm_name) if attached else [],
 			"communicationName": comm_name,
 			"communicationMedium": medium_literal,
 			"sentOrReceived": "Sent",
@@ -481,6 +499,38 @@ def mark_messages_seen(room_id: str) -> MarkSeenResponse:
 	return {"success": True, "count": count}
 
 
+def _invalid_room() -> RoomActionResponse:
+	"""The response to an action on a room ID with no medium or identifier."""
+	return {"success": False, "count": 0, "error": _("Invalid room ID")}
+
+
+def _is_room_id(room_id: str) -> bool:
+	"""Whether a room ID names a medium and an identifier."""
+	room = parse_room_id(room_id)
+	return bool(room["medium"] and room["identifier"])
+
+
+def mark_room_unread(room_id: str) -> RoomActionResponse:
+	"""
+	Mark a room's latest received message as unseen, so the room shows as unread again.
+
+	Args:
+		room_id: The room identifier
+
+	Returns:
+		RoomActionResponse; its count is 0 when the room has no received message
+	"""
+	if not _is_room_id(room_id):
+		return _invalid_room()
+
+	received = [c for c in get_room_communications(room_id) if c["sent_or_received"] == "Received"]
+	if not received:
+		return {"success": False, "count": 0, "error": _("This conversation has no received messages")}
+
+	frappe.db.set_value("Communication", received[0]["name"], "seen", 0)
+	return {"success": True, "count": 1, "error": None}
+
+
 def archive_room(room_id: str) -> RoomActionResponse:
 	"""
 	Archive all messages in a room by setting status to 'Closed'.
@@ -491,38 +541,100 @@ def archive_room(room_id: str) -> RoomActionResponse:
 	Returns:
 		RoomActionResponse with success status and count of updated messages
 	"""
-	room_parts = parse_room_id(room_id)
-	medium = room_parts.get("medium")
-	identifier = room_parts.get("identifier")
+	if not _is_room_id(room_id):
+		return _invalid_room()
 
-	if not medium or not identifier:
-		return {"success": False, "count": 0, "error": "Invalid room ID"}
-
-	Communication = DocType("Communication")
-
-	# Build query to find all communications in this room
-	query = (
-		frappe.qb.from_(Communication)
-		.select(Communication.name)
-		.where(Communication.communication_type == "Communication")
-		.where(Communication.communication_medium == medium)
-	)
-
-	if medium in ("SMS", "Phone"):
-		query = query.where(Communication.phone_no == identifier)
-	else:
-		query = query.where(
-			(Communication.sender == identifier) | (Communication.recipients.like(f"%{identifier}%"))
-		)
-
-	comms = query.run(as_dict=True)
-
-	count = 0
+	comms = get_room_communications(room_id)
 	for comm in comms:
 		frappe.db.set_value("Communication", comm["name"], "status", "Closed")
-		count += 1
+
+	return {"success": True, "count": len(comms), "error": None}
+
+
+def unarchive_room(room_id: str) -> RoomActionResponse:
+	"""
+	Return an archived room to the inbox.
+
+	Archiving replaces each message's status, so this works out the one it had: a received
+	message with a later sent one was replied to, any other received one is open, and a sent
+	one is linked, as send_message leaves it.
+
+	Args:
+		room_id: The room identifier
+
+	Returns:
+		RoomActionResponse with success status and count of updated messages
+	"""
+	if not _is_room_id(room_id):
+		return _invalid_room()
+
+	count = 0
+	answered = False
+	for comm in get_room_communications(room_id):
+		sent = comm["sent_or_received"] == "Sent"
+		if comm["status"] == "Closed":
+			status = "Linked" if sent else "Replied" if answered else "Open"
+			frappe.db.set_value("Communication", comm["name"], "status", status)
+			count += 1
+		answered = answered or sent
 
 	return {"success": True, "count": count, "error": None}
+
+
+def set_room_spam(room_id: str, spam: bool) -> RoomActionResponse:
+	"""
+	Mark a room's sender as spam, or take the mark back.
+
+	Uses the two records frappe's own email inbox does: each received message's email_status,
+	and for an email address an Email Rule, with which frappe marks that sender's later emails.
+	A number has no such rule; its room stays spam while one of its messages is marked.
+
+	Args:
+		room_id: The room identifier
+		spam: Whether the sender is spam
+
+	Returns:
+		RoomActionResponse with success status and count of updated messages
+	"""
+	if not _is_room_id(room_id):
+		return _invalid_room()
+
+	room = parse_room_id(room_id)
+	received = [c for c in get_room_communications(room_id) if c["sent_or_received"] == "Received"]
+	if not received:
+		return {"success": False, "count": 0, "error": _("This conversation has no received messages")}
+
+	for comm in received:
+		frappe.db.set_value("Communication", comm["name"], "email_status", "Spam" if spam else "Open")
+
+	if room["medium"] not in ("SMS", "Phone"):
+		rule = frappe.db.get_value("Email Rule", {"email_id": room["identifier"]})
+		if rule:
+			frappe.db.set_value("Email Rule", rule, "is_spam", int(spam))
+		elif spam:
+			frappe.get_doc({"doctype": "Email Rule", "email_id": room["identifier"], "is_spam": 1}).insert(
+				ignore_permissions=True
+			)
+
+	return {"success": True, "count": len(received), "error": None}
+
+
+def delete_message(name: str) -> RoomActionResponse:
+	"""
+	Delete one message of a conversation (moves it to Deleted Documents).
+
+	Args:
+		name: The Communication's name
+
+	Returns:
+		RoomActionResponse with success status and count of deleted messages
+	"""
+	# A Communication is also how frappe keeps automated messages, which the chat never lists.
+	if frappe.db.get_value("Communication", name, "communication_type") != "Communication":
+		return {"success": False, "count": 0, "error": _("Message not found")}
+
+	frappe.delete_doc("Communication", name, force=True)
+	return {"success": True, "count": 1, "error": None}
 
 
 def delete_room(room_id: str) -> RoomActionResponse:
@@ -535,35 +647,12 @@ def delete_room(room_id: str) -> RoomActionResponse:
 	Returns:
 		RoomActionResponse with success status and count of deleted messages
 	"""
-	room_parts = parse_room_id(room_id)
-	medium = room_parts.get("medium")
-	identifier = room_parts.get("identifier")
-
-	if not medium or not identifier:
-		return {"success": False, "count": 0, "error": "Invalid room ID"}
-
-	Communication = DocType("Communication")
-
-	# Build query to find all communications in this room
-	query = (
-		frappe.qb.from_(Communication)
-		.select(Communication.name)
-		.where(Communication.communication_type == "Communication")
-		.where(Communication.communication_medium == medium)
-	)
-
-	if medium in ("SMS", "Phone"):
-		query = query.where(Communication.phone_no == identifier)
-	else:
-		query = query.where(
-			(Communication.sender == identifier) | (Communication.recipients.like(f"%{identifier}%"))
-		)
-
-	comms = query.run(as_dict=True)
+	if not _is_room_id(room_id):
+		return _invalid_room()
 
 	count = 0
 	errors = []
-	for comm in comms:
+	for comm in get_room_communications(room_id):
 		try:
 			frappe.delete_doc("Communication", comm["name"], force=True)
 			count += 1
