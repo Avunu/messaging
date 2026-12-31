@@ -14,16 +14,10 @@ import Icons from "unplugin-icons/vite";
 registerTS(() => createRequire(import.meta.url)("typescript5"));
 
 export default defineConfig({
+	// Where frappe serves outDir from. The fonts the stylesheet names are loaded by it.
+	base: "/assets/messaging/dist/",
 	plugins: [
-		vue({
-			template: {
-				compilerOptions: {
-					// emoji-picker is a web component from emoji-picker-element
-					// (used internally by vue-advanced-chat's RoomFooter, still mounted but hidden)
-					isCustomElement: (tag: string) => tag === "emoji-picker",
-				},
-			},
-		}),
+		vue(),
 		Icons({
 			compiler: "vue3",
 		}),
@@ -45,7 +39,9 @@ export default defineConfig({
 		},
 		// Output to dist folder (similar to frappe_editor)
 		outDir: "messaging/public/dist",
-		emptyOutDir: true,
+		// The islands build (scripts/build-islands.mjs) writes in here too. A watched rebuild of this
+		// bundle must not take them away.
+		emptyOutDir: !process.argv.includes("--watch"),
 		minify: true,
 		target: "es2020",
 		sourcemap: true,
@@ -55,12 +51,8 @@ export default defineConfig({
 		manifest: true,
 	},
 	resolve: {
-		// Add .vue to resolvable extensions for vendor source imports (upstream omits extensions)
-		extensions: [".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json", ".vue"],
 		alias: {
 			"@": path.resolve(__dirname, "messaging/public/js"),
-			// Import vue-advanced-chat sub-components directly from its vendored source (vendor/vue-advanced-chat)
-			"@vendor-chat": path.resolve(__dirname, "vendor/vue-advanced-chat/src"),
 			vue: "vue/dist/vue.esm-bundler.js",
 		},
 	},
@@ -69,14 +61,6 @@ export default defineConfig({
 		__VUE_OPTIONS_API__: true,
 		__VUE_PROD_DEVTOOLS__: false,
 		__VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false,
-	},
-	css: {
-		preprocessorOptions: {
-			scss: {
-				// Suppress Sass @import deprecation warnings from upstream vue-advanced-chat SCSS
-				silenceDeprecations: ["import"],
-			},
-		},
 	},
 	optimizeDeps: {
 		include: ["vue", "frappe-ui"],

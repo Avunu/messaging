@@ -30,9 +30,6 @@ schema = 1
 profile = "github:Avunu/frappe-standards-profile/main"
 frappe-major = 16
 siblings = ["newsletter"]
-# vue-advanced-chat's source, committed unchanged from upstream (see its README.md): kept out of
-# formatting and linting so it stays byte-identical to the release it was copied from.
-generated = ["vendor/**"]
 
 # required_apps names frappe/newsletter by its bare app name. Its version-16 branch is versioned
 # 0.0.x, not with the Frappe major, so the generic rule's range would not match it.

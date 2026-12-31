@@ -159,6 +159,15 @@ class TestSendSms(IntegrationTestCase):
 		log = frappe.get_last_doc("SMS Log")
 		self.assertEqual((log.no_of_requested_sms, log.no_of_sent_sms), (2, 2))
 
+	def test_media_go_along_and_only_with_twilio(self) -> None:
+		url = "https://example.com/map.png"
+		with self.twilio(lambda **kw: MagicMock(sid="MM1")) as client:
+			twilio_sms.send_sms([unique_phone()], "Look", success_msg=False, media_urls=[url])
+		self.assertEqual(client.messages.create.call_args.kwargs["media_url"], [url])
+
+		with messaging_settings(send_via_twilio=0), self.assertRaises(frappe.ValidationError):
+			twilio_sms.send_sms([unique_phone()], "Look", media_urls=[url])
+
 	def test_twilio_errors_correct_the_contact(self) -> None:
 		unsubscribed, invalid, unreachable, other, crashed = (unique_phone() for _ in range(5))
 		contact = make_contact(phone=unsubscribed, consent_sms=1)

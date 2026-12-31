@@ -13,22 +13,26 @@ import frappe
 from frappe import _
 from frappe.query_builder import DocType, Order
 from frappe.query_builder.functions import Count
-from frappe.utils import cint, get_url
+from frappe.utils import cint
 
-from messaging.messaging.api.chat.formatting import strip_quoted_replies
+from messaging.messaging.api.chat.attachments import message_files
+from messaging.messaging.api.chat.formatting import message_text
 from messaging.messaging.api.chat.helpers import (
 	build_room_from_thread,
 	get_user_avatar,
 	get_user_status,
+	involves,
+	iso_datetime,
 	parse_room_id,
+	room_identifier,
 )
 from messaging.messaging.api.chat.types import (
 	CurrentUser,
 	Message,
-	MessageFile,
 	MessagesResponse,
 	ReplyMessage,
 	Room,
+	RoomFolder,
 	RoomsResponse,
 )
 
@@ -38,7 +42,7 @@ def get_current_user() -> CurrentUser:
 	Get information about the currently logged-in user.
 
 	Returns:
-		CurrentUser dict with user details for vue-advanced-chat
+		CurrentUser dict with user details
 	"""
 	user = frappe.session.user
 
@@ -71,6 +75,7 @@ def get_rooms(
 	limit: int = 20,
 	search: str = "",
 	medium: str = "All",
+	folder: RoomFolder = "All",
 ) -> RoomsResponse:
 	"""
 	Get list of chat rooms (conversation threads).
@@ -80,6 +85,7 @@ def get_rooms(
 		limit: Number of rooms per page
 		search: Search query for filtering rooms
 		medium: Filter by communication medium (Email, SMS, All)
+		folder: "Inbox" leaves out archived and spam rooms, "Archived" and "Spam" list only those
 
 	Returns:
 		RoomsResponse with list of rooms and pagination info
@@ -109,6 +115,7 @@ def get_rooms(
 			Communication.reference_doctype,
 			Communication.reference_name,
 			Communication.status,
+			Communication.email_status,
 			Communication.user,
 		)
 		.where(Communication.communication_type == "Communication")
@@ -181,17 +188,9 @@ def get_rooms(
 	for comm in all_comms:
 		medium_type = comm.get("communication_medium", "Email")
 
-		if medium_type in ("SMS", "Phone"):
-			identifier = comm.get("phone_no") or ""
-			external_name = None
-		else:
-			if comm.get("sent_or_received") == "Received":
-				identifier = comm.get("sender") or ""
-				external_name = comm.get("sender_full_name")
-			else:
-				recipients = comm.get("recipients") or ""
-				identifier = recipients.split(",")[0].strip() if recipients else ""
-				external_name = None
+		identifier = room_identifier(comm)
+		received_email = medium_type not in ("SMS", "Phone") and comm.get("sent_or_received") == "Received"
+		external_name = comm.get("sender_full_name") if received_email else None
 
 		room_id = f"{medium_type}:{identifier}"
 
@@ -203,7 +202,14 @@ def get_rooms(
 				"_external_name": external_name,
 				"_has_unreplied": False,
 				"_last_received_status": None,
+				# The newest message decides, so a conversation returns to the inbox when a new
+				# one arrives.
+				"_folder": "Archived" if comm.get("status") == "Closed" else "Inbox",
 			}
+
+		# Spam is about the sender, so one marked message is enough.
+		if comm.get("email_status") == "Spam":
+			room_map[room_id]["_folder"] = "Spam"
 
 		# Track unreplied status - a room is "open" if the last received message
 		# is not Replied or Closed
@@ -219,6 +225,9 @@ def get_rooms(
 
 		if comm.get("sent_or_received") == "Received" and not comm.get("seen"):
 			room_map[room_id]["unread_count"] = room_map[room_id].get("unread_count", 0) + 1
+
+	if folder != "All":
+		room_map = {room_id: room for room_id, room in room_map.items() if room["_folder"] == folder}
 
 	user_id_str = str(current_user_id or "")
 	all_rooms = [build_room_from_thread(thread, user_id_str) for thread in room_map.values()]
@@ -276,7 +285,6 @@ def get_messages(
 		return {"messages": [], "total": 0, "page": page, "hasMore": False}
 
 	Communication = DocType("Communication")
-	File = DocType("File")
 
 	query = (
 		frappe.qb.from_(Communication)
@@ -314,25 +322,9 @@ def get_messages(
 
 	query = query.orderby(Communication.communication_date, order=Order.asc)
 
-	# Get total count
-	count_query = (
-		frappe.qb.from_(Communication)
-		.select(Count(Communication.name))
-		.where(Communication.communication_type == "Communication")
-		.where(Communication.communication_medium == medium)
-	)
-
-	if medium in ("SMS", "Phone"):
-		count_query = count_query.where(Communication.phone_no == identifier)
-	else:
-		count_query = count_query.where(
-			(Communication.sender == identifier) | (Communication.recipients.like(f"%{identifier}%"))
-		)
-
-	total_result = count_query.run()
-	total = total_result[0][0] if total_result else 0
-
-	all_messages = query.run(as_dict=True)
+	# The LIKE above also matches a longer address that contains this one.
+	all_messages = [comm for comm in query.run(as_dict=True) if involves(comm, identifier)]
+	total = len(all_messages)
 
 	# Build message objects
 	messages: list[Message] = []
@@ -358,45 +350,14 @@ def get_messages(
 				sender_id = str(comm.get("sender") or identifier or "")
 
 		# Get attachments
-		files: list[MessageFile] = []
-		if comm.get("has_attachment"):
-			attachments = (
-				frappe.qb.from_(File)
-				.select(File.name, File.file_name, File.file_url, File.file_size, File.file_type)
-				.where(File.attached_to_doctype == "Communication")
-				.where(File.attached_to_name == comm["name"])
-				.run(as_dict=True)
-			)
-
-			for att in attachments:
-				file_ext = (att.get("file_name") or "").split(".")[-1].lower()
-				file_type = att.get("file_type") or "application/octet-stream"
-				files.append(
-					{
-						"name": att.get("file_name", "attachment"),
-						"type": file_type,
-						"extension": file_ext,
-						"url": f"{get_url()}{att.get('file_url', '')}",
-						"size": att.get("file_size", 0),
-					}
-				)
+		files = message_files(comm["name"]) if comm.get("has_attachment") else []
 
 		comm_date = comm.get("communication_date")
 		date_str = comm_date.strftime("%d %b %Y") if comm_date else ""
 		time_str = comm_date.strftime("%-I:%M %p") if comm_date else ""
 
-		# Build message content
-		raw_content = comm.get("text_content") or comm.get("content") or ""
-		if "<" in raw_content and ">" in raw_content:
-			from frappe.utils import strip_html_tags
-
-			raw_content = strip_html_tags(raw_content)
-
-		raw_content = strip_quoted_replies(raw_content)
-
-		# For emails, prepend subject as a header
 		subject = comm.get("subject", "")
-		content = f"**{subject}**\n\n{raw_content}" if medium == "Email" and subject else raw_content
+		content = message_text(comm.get("text_content"), comm.get("content"), subject, medium)
 
 		# Handle reply
 		reply_message = None
@@ -408,7 +369,9 @@ def get_messages(
 					Communication.content,
 					Communication.text_content,
 					Communication.sender,
+					Communication.sender_full_name,
 					Communication.sent_or_received,
+					Communication.communication_date,
 				)
 				.where(Communication.name == comm["in_reply_to"])
 				.limit(1)
@@ -433,6 +396,8 @@ def get_messages(
 					"_id": reply_comm[0]["name"],
 					"content": reply_content[:200],
 					"senderId": reply_sender,
+					"username": reply_comm[0].get("sender_full_name") or reply_sender,
+					"createdAt": iso_datetime(reply_comm[0].get("communication_date")),
 				}
 
 		comm_name = str(comm.get("name", ""))
@@ -456,6 +421,7 @@ def get_messages(
 			"avatar": get_user_avatar(sender_id if "@" in sender_id else None),
 			"date": date_str,
 			"timestamp": time_str,
+			"createdAt": iso_datetime(comm_date),
 			"system": False,
 			"saved": True,
 			"distributed": comm.get("delivery_status") in ("Sent", "Opened", "Read"),
@@ -465,7 +431,7 @@ def get_messages(
 			"failure": comm.get("delivery_status") in ("Bounced", "Error", "Rejected"),
 			"disableActions": False,
 			"disableReactions": True,
-			"files": files if files else [],
+			"files": files,
 			"communicationName": comm_name,
 			"communicationMedium": comm_medium,
 			"sentOrReceived": sent_or_recv,
@@ -494,7 +460,7 @@ def get_messages(
 
 def get_unread_count() -> int:
 	"""
-	Get total count of unread messages across all rooms.
+	Get total count of unread messages across all rooms, spam left out.
 
 	Returns:
 		Total unread message count
@@ -507,6 +473,7 @@ def get_unread_count() -> int:
 		.where(Communication.communication_type == "Communication")
 		.where(Communication.sent_or_received == "Received")
 		.where(Communication.seen == 0)
+		.where(Communication.email_status.isnull() | (Communication.email_status != "Spam"))
 		.run()
 	)
 

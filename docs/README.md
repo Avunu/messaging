@@ -4,13 +4,14 @@ Messaging app for Frappe/ERPNext: Twilio SMS with an inbound webhook and consent
 
 ## Features
 
-- **Chat Interface**: Modern, real-time chat view for all Communications (Email & SMS) powered by vue-advanced-chat
+- **Chat Interface**: Modern, real-time chat view for all Communications (Email & SMS) built on Advanced Chat
 - Twilio SMS inbound webhook (creates Communication records).
 - Group Text Message doctype (broadcast to validated primary mobile numbers with SMS consent).
 - Automatic phone number normalization (E.164), deduplication, and optional Twilio carrier/type validation.
 - Contact consent flag (consent_sms) to control outbound SMS eligibility.
 - Messaging Groups with automatic dynamic linking to Contacts and optional synchronization to an Email Group.
 - Newsletter override supporting merge tags: {{first_name}}, {{last_name}}, {{full_name}}, {{company_name}}, {{designation}}, {{gender}}, {{salutation}}.
+- Contact Spreadsheet report: contacts in a grid edited in place, one at a time or several together.
 - Workspace shortcuts for rapid access.
 
 ## Chat Interface
@@ -92,6 +93,7 @@ Override class adds contact-aware rendering:
 - Each recipient resolved through Contact Email → Contact.
 - If no contact, falls back to inferred full_name (local-part of email).
 - Merge tags inserted via Jinja evaluation.
+- With the [ui_text_editor](https://github.com/Avunu/ui_text_editor) app installed, the message's toolbar has an **Insert merge tag** picker, which typing `{{` also opens. Its tags come from `merge_tags` in `messaging/messaging/custom/newsletter.py`, through the `merge_tag_sources` hook.
 
 ## Data Models (Highlights)
 
@@ -126,7 +128,7 @@ Contact creation:
 
 ## Extensibility
 
-- Add new merge tags by extending Newsletter.get_contact_map or template context.
+- Add a Contact field to the newsletter merge tags by adding it to `CONTACT_FIELDS` in `messaging/messaging/custom/newsletter.py`: the mail merge and the picker both read it.
 - Integrate alternative SMS providers by replacing send_sms in GroupTextMessage.
 
 ## Troubleshooting

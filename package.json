@@ -7,7 +7,7 @@
 	"author": "Avunu LLC",
 	"type": "module",
 	"scripts": {
-		"build": "vite build && node scripts/vite-register.mjs",
+		"build": "vite build && node scripts/build-islands.mjs && node scripts/vite-register.mjs",
 		"watch": "vite build --watch",
 		"dev": "vite build --watch",
 		"postinstall": "echo 'Run pnpm run build to compile assets'",
@@ -22,9 +22,9 @@
 		"check": "pnpm -s run format:check && pnpm -s run lint && pnpm -s run typecheck"
 	},
 	"dependencies": {
+		"@advanced-chat/components": "3.0.0-rc.3",
 		"frappe-ui": "^1.3.0",
-		"vue": "^3.5.48",
-		"vue-advanced-chat": "^2.1.2"
+		"vue": "^3.5.48"
 	},
 	"devDependencies": {
 		"@iconify-json/lucide": "^1.2.169",
@@ -34,15 +34,11 @@
 		"@vue/compiler-sfc": "^3.5.48",
 		"autoprefixer": "^10",
 		"cssnano": "^10",
-		"emoji-picker-element": "1.30.2",
 		"frappe-types": "^16.9.0",
-		"micromark": "^4.0.3",
-		"micromark-extension-gfm": "^3.0.0",
 		"oxfmt": "^0.84.0",
 		"oxlint": "^1.99.0",
 		"postcss": "^8",
 		"postcss-prefix-selector": "^2",
-		"sass": "^2.3.0",
 		"typescript": "^7.0.2",
 		"typescript5": "npm:typescript@^5.9.3",
 		"unplugin-icons": "^24.0.1",

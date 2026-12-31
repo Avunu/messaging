@@ -1,25 +1,49 @@
 # Copyright (c) 2026, Avunu LLC and contributors
 # For license information, please see license.txt
 
+from typing import Any
+
 import frappe
+from frappe import _
 from frappe.utils import get_formatted_email, md_to_html
 from newsletter.newsletter.doctype.newsletter.newsletter import (
 	Newsletter as BaseNewsletter,
 )
 
+# The fields of a recipient's Contact a message can merge, each by its own name.
+CONTACT_FIELDS = (
+	"first_name",
+	"last_name",
+	"full_name",
+	"company_name",
+	"designation",
+	"gender",
+	"salutation",
+)
+# And the Newsletter's own, as `doc`.
+NEWSLETTER_FIELDS = ("subject", "sender_name", "sender_email")
+
+
+def merge_tags(_values: dict[str, Any]) -> list[dict[str, str]]:
+	"""The merge tags of a Newsletter's message (hooks.py: merge_tag_sources), as get_message fills them."""
+	contact = frappe.get_meta("Contact")
+	newsletter = frappe.get_meta("Newsletter")
+	return [
+		*(
+			{"value": field, "label": _(contact.get_label(field)), "group": _("Recipient")}
+			for field in CONTACT_FIELDS
+		),
+		*(
+			{"value": f"doc.{field}", "label": _(newsletter.get_label(field)), "group": _("Newsletter")}
+			for field in NEWSLETTER_FIELDS
+		),
+	]
+
 
 class Newsletter(BaseNewsletter):
 	def _get_default_contact(self, email: str) -> dict:
 		"""Return default contact dict for emails not in Contact database"""
-		return {
-			"first_name": "",
-			"last_name": "",
-			"full_name": email.split("@")[0] if email else "",
-			"company_name": "",
-			"designation": "",
-			"gender": "",
-			"salutation": "",
-		}
+		return {**dict.fromkeys(CONTACT_FIELDS, ""), "full_name": email.split("@")[0] if email else ""}
 
 	def send_newsletter(self, emails: list[str], test_email: bool = False):
 		"""Trigger email generation for `emails` and add it in Email Queue with contact mailmerge."""
@@ -88,13 +112,7 @@ class Newsletter(BaseNewsletter):
 			.on(ContactEmails.parent == Contacts.name)
 			.select(
 				ContactEmails.email_id.as_("email"),
-				Contacts.first_name,
-				Contacts.last_name,
-				Contacts.full_name,
-				Contacts.company_name,
-				Contacts.designation,
-				Contacts.gender,
-				Contacts.salutation,
+				*(Contacts[field] for field in CONTACT_FIELDS),
 			)
 			.where(ContactEmails.email_id.isin(emails))
 		).run(as_dict=True)

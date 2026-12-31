@@ -1,0 +1,21 @@
+{
+ "app": "messaging",
+ "creation": "2026-12-30 09:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon_type": "App",
+ "idx": 0,
+ "label": "Messaging",
+ "link": "/desk/messaging",
+ "link_to": "Messaging",
+ "link_type": "Workspace Sidebar",
+ "logo_url": "/assets/messaging/images/messaging-logo.svg",
+ "modified": "2026-12-30 09:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "Messaging",
+ "owner": "Administrator",
+ "restrict_removal": 0,
+ "roles": [],
+ "standard": 1
+}
