@@ -26,6 +26,7 @@ from messaging.messaging.api.chat.attachments import (
 from messaging.messaging.api.chat.formatting import (
 	build_quoted_reply,
 	html_to_plain_text,
+	message_text,
 	plain_text_to_html,
 	sms_text,
 )
@@ -418,7 +419,7 @@ def send_message(
 		message: Message = {
 			"_id": comm_name,
 			"senderId": str(current_user_id or ""),
-			"content": sms_text(content),
+			"content": message_text(comm_doc.text_content, comm_doc.content, subject, medium),
 			"username": user_fullname,
 			"avatar": get_user_avatar(current_user_id),
 			"date": now_datetime().strftime("%d %b %Y"),

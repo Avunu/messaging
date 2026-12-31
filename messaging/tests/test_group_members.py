@@ -138,6 +138,7 @@ class TestMessagingGroup(GroupTestCase):
 		self.assertEqual((page["total"], page["unsubscribed"]), (2, 1))
 		found = api.get_members("Messaging Group", self.messaging_group, search="bob", status="Unsubscribed")
 		self.assertEqual([m["email"] for m in found["members"]], [self.address("bob")])
+		self.assertEqual(found["matching"], 1)
 
 		self.assertEqual(
 			api.remove_members("Messaging Group", self.messaging_group, contacts[:1])["total"], 1
@@ -151,6 +152,22 @@ class TestMessagingGroup(GroupTestCase):
 		group = self.make("Messaging Group", email_group=self.email_group)
 		self.assertEqual(api.get_members("Email Group", self.email_group)["linked_group"], group)
 		self.assertEqual(api.get_members("Messaging Group", group)["linked_group"], self.email_group)
+
+		# Only to a user who may read the other one.
+		allowed = frappe.has_permission
+		for doctype, name, other in (
+			("Email Group", self.email_group, "Messaging Group"),
+			("Messaging Group", group, "Email Group"),
+		):
+			with (
+				self.subTest(doctype),
+				patch.object(
+					frappe,
+					"has_permission",
+					side_effect=lambda dt, *a, other=other, **kw: dt != other and allowed(dt, *a, **kw),
+				),
+			):
+				self.assertIsNone(api.get_members(doctype, name)["linked_group"])
 
 
 class TestPermissions(GroupTestCase):

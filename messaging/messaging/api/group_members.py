@@ -87,6 +87,19 @@ def _member_contacts(name: str) -> list[str]:
 	return frappe.get_all("Messaging Group Member", filters={"parent": name}, pluck="contact")
 
 
+def _count(doctype: str, filters: dict[str, Any], or_filters: Any) -> int:
+	"""How many records match, for `or_filters` too, which `frappe.db.count` does not take."""
+	(row,) = frappe.get_all(
+		doctype, filters=filters, or_filters=or_filters, fields=[{"COUNT": "*", "as": "matching"}]
+	)
+	return cint(row.matching)
+
+
+def _readable_group(doctype: str, name: Any) -> str | None:
+	"""The name of a linked group, for a user who may read it."""
+	return str(name) if name and frappe.has_permission(doctype, "read", str(name)) else None
+
+
 def _total(doctype: str, name: str) -> int:
 	if doctype == EMAIL_GROUP:
 		return frappe.db.count("Email Group Member", {"email_group": name})
@@ -118,7 +131,7 @@ def _email_group_members(
 		order_by="email asc",
 		**limits,
 	)
-	matching = len(frappe.get_all("Email Group Member", filters=filters, or_filters=or_filters, pluck="name"))
+	matching = _count("Email Group Member", filters, or_filters)
 	by_email = {
 		c["email_id"].lower(): c
 		for c in _readable_contacts({"email_id": ("in", [r.email for r in rows])}, limit=0)
@@ -143,7 +156,9 @@ def _email_group_members(
 		"matching": matching,
 		"total": _total(EMAIL_GROUP, name),
 		"unsubscribed": frappe.db.count("Email Group Member", {"email_group": name, "unsubscribed": 1}),
-		"linked_group": cast(str | None, frappe.db.get_value(MESSAGING_GROUP, {"email_group": name})),
+		"linked_group": _readable_group(
+			MESSAGING_GROUP, frappe.db.get_value(MESSAGING_GROUP, {"email_group": name})
+		),
 	}
 
 
@@ -166,7 +181,7 @@ def _messaging_group_members(
 		order_by="full_name asc, name asc",
 		**limits,
 	)
-	matching = len(frappe.get_all("Contact", filters=filters, or_filters=or_filters, pluck="name"))
+	matching = _count("Contact", filters, or_filters)
 	readable = {c["name"]: c for c in _readable_contacts({"name": ("in", [r.name for r in rows])}, limit=0)}
 
 	members: list[Member] = [
@@ -184,8 +199,10 @@ def _messaging_group_members(
 		"members": members,
 		"matching": matching,
 		"total": _total(MESSAGING_GROUP, name),
-		"unsubscribed": len(frappe.get_all("Contact", filters={**in_group, "unsubscribed": 1}, pluck="name")),
-		"linked_group": cast(str | None, frappe.db.get_value(MESSAGING_GROUP, name, "email_group")),
+		"unsubscribed": frappe.db.count("Contact", {**in_group, "unsubscribed": 1}),
+		"linked_group": _readable_group(
+			EMAIL_GROUP, frappe.db.get_value(MESSAGING_GROUP, name, "email_group")
+		),
 	}
 
 
@@ -280,7 +297,8 @@ def _addresses(text: str) -> tuple[list[str], list[str]]:
 def _add_to_email_group(
 	name: str, contacts: list[dict[str, Any]], addresses: list[str], unknown: list[str]
 ) -> ChangeResponse:
-	# A contact who unsubscribed stays so in a group they are added to, pasted or chosen.
+	# A contact who unsubscribed stays so in a group they are added to, pasted or chosen. This reads
+	# contacts the user may not: sending to someone who opted out is worse than showing that they did.
 	known = {
 		c.email_id.lower(): cint(c.unsubscribed)
 		for c in frappe.get_all(

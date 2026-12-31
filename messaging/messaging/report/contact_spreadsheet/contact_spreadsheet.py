@@ -91,18 +91,25 @@ def _groups_by_contact(contacts: list[str]) -> dict[str, list[str]]:
 	"""The Messaging Groups each contact is in, of the ones the session user may read."""
 	if not contacts or not frappe.has_permission(MESSAGING_GROUP, "read"):
 		return {}
-	wanted = set(contacts)
-	groups: dict[str, list[str]] = {}
-	for member in frappe.get_all(
+	members = frappe.get_all(
 		"Messaging Group Member",
-		filters={
-			"parenttype": MESSAGING_GROUP,
-			"parent": ("in", frappe.get_list(MESSAGING_GROUP, pluck="name", limit=0)),
-		},
+		filters={"parenttype": MESSAGING_GROUP, "contact": ("in", contacts)},
 		fields=["contact", "parent"],
 		order_by="parent asc",
-	):
-		if member.contact in wanted:
+	)
+	if not members:
+		return {}
+	readable = set(
+		frappe.get_list(
+			MESSAGING_GROUP,
+			filters={"name": ("in", list({member.parent for member in members}))},
+			pluck="name",
+			limit=0,
+		)
+	)
+	groups: dict[str, list[str]] = {}
+	for member in members:
+		if member.parent in readable:
 			groups.setdefault(member.contact, []).append(member.parent)
 	return groups
 
@@ -207,11 +214,13 @@ def update_contact(contact: str, fieldname: str, value: str | int | None = None)
 		value: What was typed; empty clears the cell
 
 	Returns:
-		The contact's row as it was stored
+		The contact's row as it was stored; only its name for a user who may not read it
 	"""
 	if fieldname not in PLAIN_FIELDS and fieldname not in PRIMARY_FIELDS:
 		frappe.throw(_("{0} cannot be edited here").format(fieldname))
-	return _rows([["name", "=", _update(contact, fieldname, value)]])[0]
+	name = _update(contact, fieldname, value)
+	rows = _rows([["name", "=", name]])
+	return rows[0] if rows else {"name": name}
 
 
 @frappe.whitelist(methods=["POST"])

@@ -51,7 +51,7 @@ Full documentation: [docs.avunu.net/messaging/docs/](https://docs.avunu.net/mess
 
 ### Group members
 
-- The **Email Group** and **Messaging Group** forms list their members with search, subscription status and pages. Add contacts by name, address, number or company, or paste a list of addresses; remove members, or unsubscribe them from an Email Group, one at a time or together. Needs Frappe 16.60 or later.
+- The **Email Group** and **Messaging Group** forms list their members with search, subscription status and pages. Add contacts by name, address, number or company, or paste a list of addresses; remove members, or unsubscribe them from an Email Group, one at a time or together. An address whose contact has unsubscribed is added as unsubscribed, even by a user who may not read that contact, so that nobody who opted out is mailed again. Needs Frappe 16.60 or later.
 
 ### SMS through Twilio
 
@@ -130,7 +130,7 @@ Everything is in **Messaging Settings**:
 - Group texts reach only numbers Twilio Lookup has marked valid, so **Enable Phone Number Validation** must be on, and each contact needs a primary mobile and SMS consent.
 - The chat shows every Communication on the site and has no per-user or per-team inboxes; users who may not read all Communications cannot open it.
 - The thread list has no button for a new conversation. The view's menu has **New Email**, which opens Frappe's e-mail dialog; a first text to a number is sent outside the chat. Replies then continue in the chat.
-- Files go out by text message only with **Send via Twilio** on, at most 10 files and 5 MB a message, and only to numbers that can receive MMS. Twilio fetches them from the site, so the site must be reachable from the internet; each link is signed and ends after 24 hours.
+- Files go out by text message only with **Send via Twilio** on, at most 10 files and 5 MB a message. They go as MMS; a message to a number that cannot receive MMS fails and shows as failed in the chat. Twilio fetches them from the site, so the site must be reachable from the internet; each link is signed and ends after 24 hours.
 - The chat is built on a release candidate of Advanced Chat 3, pinned to an exact version.
 - The thread list is built from every Communication that matches the filter each time it loads, so it slows down on a site with a very large number of them.
 - Push notifications need a browser that supports Web Push, outside its private windows, and a site served over HTTPS.

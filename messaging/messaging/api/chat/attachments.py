@@ -126,7 +126,7 @@ def download(file: str, expires: int) -> None:
 		expires: When the link ends, in seconds since 1970. The signature covers both
 	"""
 	if not verify_request():
-		return
+		frappe.throw(_("This link is not valid"), frappe.PermissionError)
 	if cint(expires) < time.time():
 		frappe.throw(_("This link has expired"), frappe.PermissionError)
 	doc = cast(File, frappe.get_doc("File", file))

@@ -127,8 +127,10 @@ function onMessageContextMenu(event: MouseEvent): void {
 	const { target } = event;
 	const row = target instanceof Element && target.closest(".acc-chat-message");
 	if (!row || wantsBrowserMenu(target)) return;
-	// The component gives its rows no id, but renders one for each message, in order.
-	const message = props.messages[[...(row.parentElement?.children ?? [])].indexOf(row)];
+	// The component gives its rows no id, but renders one for each message, in order. A date or
+	// new-messages divider is inside the row of the message it precedes.
+	const rows = row.parentElement?.querySelectorAll(":scope > .acc-chat-message") ?? [];
+	const message = props.messages[[...rows].indexOf(row)];
 	if (!message) return;
 	event.preventDefault();
 	emit("message-menu", event, message.id);

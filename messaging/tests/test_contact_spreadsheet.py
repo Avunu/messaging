@@ -4,6 +4,7 @@
 """The Contact Spreadsheet report: which contacts it lists, and what an edited cell changes."""
 
 from typing import Any
+from unittest.mock import patch
 
 import frappe
 from frappe.desk.query_report import run
@@ -52,6 +53,30 @@ class TestContactSpreadsheet(IntegrationTestCase):
 		self.assertEqual((row["email_id"], row["mobile_no"]), (self.email, self.phone))
 		self.assertEqual(row["messaging_groups"], group.name)
 		self.assertIn("messaging_groups", [column["fieldname"] for column in result["columns"]])
+
+	def test_a_group_the_user_may_not_read_is_left_out(self) -> None:
+		for title in ("Shown", "Hidden"):
+			frappe.get_doc(
+				{
+					"doctype": "Messaging Group",
+					"title": f"{title} {self.company}",
+					"members": [{"contact": self.contact.name}],
+				}
+			).insert()
+		get_list = frappe.get_list
+
+		def readable(doctype: str, **kwargs: Any) -> list[Any]:
+			found = get_list(doctype, **kwargs)
+			return [n for n in found if "Hidden" not in n] if doctype == "Messaging Group" else found
+
+		with patch.object(frappe, "get_list", side_effect=readable):
+			_columns, (row,) = report.execute({"company_name": self.company})
+		self.assertEqual(row["messaging_groups"], f"Shown {self.company}")
+
+	def test_a_saved_cell_of_a_contact_the_user_may_not_read_is_no_error(self) -> None:
+		with patch.object(report, "_rows", return_value=[]):
+			self.assertEqual(self.update("designation", "Clerk"), {"name": self.contact.name})
+		self.assertEqual(frappe.db.get_value("Contact", self.contact.name, "designation"), "Clerk")
 
 	def test_the_filters_narrow_the_list(self) -> None:
 		bare = make_contact(company_name=self.company, consent_sms=1, unsubscribed=1)

@@ -67,7 +67,10 @@ function mount_group_members(frm) {
 		frm.toggle_display([field, section], false);
 		frm.toggle_display(own_field, true);
 	});
-	$(frm.wrapper).on("dirty", () => mount_group_members(frm));
+	// Once, however often a failed island is mounted again.
+	$(frm.wrapper)
+		.off("dirty.messaging")
+		.on("dirty.messaging", () => mount_group_members(frm));
 }
 
 // Both doctypes load this file with their form; the first one to do so registers for both.

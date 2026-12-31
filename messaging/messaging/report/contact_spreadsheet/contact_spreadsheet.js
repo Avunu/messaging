@@ -65,7 +65,7 @@
 				});
 				const stored = /** @type {ContactRow} */ (response.message);
 				show_rows([stored]);
-				if (value && PRIMARY_FIELDS.has(field) && !stored[field]) {
+				if (value && PRIMARY_FIELDS.has(field) && field in stored && !stored[field]) {
 					frappe.show_alert({
 						message: __("{0} was saved on the contact, but it cannot be the primary mobile number", [
 							frappe.utils.escape_html(String(value)),

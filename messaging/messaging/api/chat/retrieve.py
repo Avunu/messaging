@@ -16,7 +16,7 @@ from frappe.query_builder.functions import Count
 from frappe.utils import cint
 
 from messaging.messaging.api.chat.attachments import message_files
-from messaging.messaging.api.chat.formatting import strip_quoted_replies
+from messaging.messaging.api.chat.formatting import message_text
 from messaging.messaging.api.chat.helpers import (
 	build_room_from_thread,
 	get_user_avatar,
@@ -356,18 +356,8 @@ def get_messages(
 		date_str = comm_date.strftime("%d %b %Y") if comm_date else ""
 		time_str = comm_date.strftime("%-I:%M %p") if comm_date else ""
 
-		# Build message content
-		raw_content = comm.get("text_content") or comm.get("content") or ""
-		if "<" in raw_content and ">" in raw_content:
-			from frappe.utils import strip_html_tags
-
-			raw_content = strip_html_tags(raw_content)
-
-		raw_content = strip_quoted_replies(raw_content)
-
-		# For emails, prepend subject as a header
 		subject = comm.get("subject", "")
-		content = f"**{subject}**\n\n{raw_content}" if medium == "Email" and subject else raw_content
+		content = message_text(comm.get("text_content"), comm.get("content"), subject, medium)
 
 		# Handle reply
 		reply_message = None

@@ -236,6 +236,10 @@ class TestChanges(ChatTestCase):
 		comm = cast(Communication, frappe.get_doc("Communication", message["_id"]))
 		self.assertIn("Jo Bloggs", comm.text_content or "")
 		self.assertIn("> Can we move it?", comm.text_content or "")
+		# The reply box shows the message as the thread will when it is read again.
+		stored = api.get_messages(f"Email:{email}")["messages"][-1]
+		self.assertEqual((stored["_id"], stored["content"]), (message["_id"], message["content"]))
+		self.assertTrue(message["content"].startswith("**Re: Booking**"))
 
 	def upload(self, name: str = "map.txt", **fields: Any) -> File:
 		"""A file as the reply box uploads it: private, and attached to nothing yet."""
@@ -311,9 +315,11 @@ class TestChanges(ChatTestCase):
 		self.assertEqual(frappe.local.response["filecontent"], "turn left")
 		self.assertEqual(frappe.local.response["filename"], uploaded.file_name)
 		# A changed link serves nothing, and neither does one whose time is up.
-		self.assertFalse(self.fetch(query.replace("file=", "file=x"), args))
+		with self.assertRaises(frappe.PermissionError):
+			self.fetch(query.replace("file=", "file=x"), args)
 		# Frappe reads arguments from a body too, which the signature does not cover.
-		self.assertFalse(self.fetch(query, args, data={"file": "another"}))
+		with self.assertRaises(frappe.PermissionError):
+			self.fetch(query, args, data={"file": "another"})
 		with (
 			patch(
 				"messaging.messaging.api.chat.attachments.time.time", return_value=int(args["expires"]) + 1
