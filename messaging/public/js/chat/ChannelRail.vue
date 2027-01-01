@@ -57,7 +57,7 @@ const props = defineProps<{
 const folder = defineModel<RoomFolder>("folder", { required: true });
 const medium = defineModel<CommunicationMedium | "All">("medium", { required: true });
 
-const total = computed(() => Object.values(props.unread).reduce((sum, count) => sum + count, 0));
+const total = computed(() => Object.values(props.unread).reduce((sum, count) => sum + (count ?? 0), 0));
 const folderCount = (id: RoomFolder): number => (id === "Inbox" ? total.value : 0);
 const badge = (count = 0): string => (count > 99 ? "99+" : String(count));
 const withCount = (label: string, count: number): string =>

@@ -173,8 +173,9 @@ function onMenuButton(event: MouseEvent): void {
 
 watch(
 	() => props.composing,
-	(composing) => {
-		if (narrow.value) listOpen.value = !composing && !props.chat;
+	() => {
+		// Without a conversation the list shows anyway, until one that is still loading arrives.
+		if (narrow.value) listOpen.value = false;
 	},
 );
 

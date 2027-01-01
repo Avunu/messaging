@@ -19,6 +19,9 @@ HTML_TAG = re.compile(
 
 # How Gmail draws a quoted message.
 QUOTE_STYLE = "margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"
+# Deeper quotes keep their `>`: the text can be anyone's, and a line can hold any number of them.
+MAX_QUOTE_DEPTH = 20
+QUOTE_MARKS = re.compile(rf"(?:> ?){{0,{MAX_QUOTE_DEPTH}}}")
 
 
 def strip_quoted_replies(content: str) -> str:
@@ -226,23 +229,22 @@ def build_quoted_reply(
 
 
 def _quoted_block(text: str) -> str:
-	"""Plain text as HTML, its own `>` quotes as blockquotes inside it."""
+	"""Plain text as HTML, its own `>` quotes as blockquotes inside it, to MAX_QUOTE_DEPTH."""
 	parts: list[str] = []
-	quoted: list[str] = []
+	depth = 0
 
-	def close_quote() -> None:
-		if quoted:
-			inner = _quoted_block("\n".join(quoted))
-			parts.append(f'<blockquote class="gmail_quote" style="{QUOTE_STYLE}">{inner}</blockquote>')
-			quoted.clear()
+	def nest(level: int) -> None:
+		nonlocal depth
+		parts.extend(["</blockquote>"] * (depth - level))
+		parts.extend([f'<blockquote class="gmail_quote" style="{QUOTE_STYLE}">'] * (level - depth))
+		depth = level
 
 	for line in text.split("\n"):
-		if line.startswith(">"):
-			quoted.append(line[1:].removeprefix(" "))
-		else:
-			close_quote()
-			parts.append(f"{html.escape(line, quote=False)}<br>")
-	close_quote()
+		marks = QUOTE_MARKS.match(line)
+		prefix = marks.group() if marks else ""
+		nest(prefix.count(">"))
+		parts.append(f"{html.escape(line[len(prefix) :], quote=False)}<br>")
+	nest(0)
 	return "\n".join(parts)
 
 

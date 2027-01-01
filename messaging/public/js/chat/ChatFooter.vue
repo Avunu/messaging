@@ -143,6 +143,11 @@ export default defineComponent({
 			type: Function as PropType<(event: SendMessageEvent) => Promise<boolean>>,
 			required: true,
 		},
+		/** Goes on with this e-mail in the desk's dialog. Resolves to whether that opened. */
+		openInDialog: {
+			type: Function as PropType<(draft: PopOutEvent) => Promise<boolean>>,
+			required: true,
+		},
 		/** The current room ID */
 		roomId: {
 			type: String,
@@ -173,8 +178,6 @@ export default defineComponent({
 	emits: {
 		"clear-reply": () => true,
 		typing: (_text: string) => true,
-		/** The user goes on writing this e-mail in the desk's dialog */
-		"pop-out": (_draft: PopOutEvent) => true,
 	},
 
 	setup(props, { emit }) {
@@ -280,16 +283,16 @@ export default defineComponent({
 			}
 		}
 
-		/** Hands what is written over to the desk's e-mail dialog, and starts afresh here. */
+		/** Hands what is written over to the desk's e-mail dialog, and starts afresh here once it is open. */
 		async function popOut(): Promise<void> {
 			const { roomId } = props;
 			if (!(await uploadAll()) || props.roomId !== roomId) return;
-			emit("pop-out", {
+			const opened = await props.openInDialog({
 				subject: subject.value.trim(),
-				newSubject: subjectEdited.value && subject.value.trim() !== props.suggestedSubject,
 				content: plainText(currentHtml.value).trim() ? currentHtml.value : "",
 				files: files.value.flatMap(({ uploaded }) => uploaded ?? []),
 			});
+			if (!opened || props.roomId !== roomId) return;
 			clearEditor();
 			files.value = [];
 			resetSubject();

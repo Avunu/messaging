@@ -394,6 +394,7 @@ def send_message(
 		if new_thread:
 			reply_message_id = ""
 			reply_content_for_quote = None
+			latest_received_name = None
 
 		# Auto-generate subject
 		if not subject:
@@ -547,11 +548,17 @@ def mark_room_unread(room_id: str) -> RoomActionResponse:
 	if not _is_room_id(room_id):
 		return _invalid_room()
 
-	received = [c for c in get_room_communications(room_id) if c["sent_or_received"] == "Received"]
+	comms = get_room_communications(room_id)
+	received = [c for c in comms if c["sent_or_received"] == "Received"]
 	if not received:
 		return {"success": False, "count": 0, "error": _("This conversation has no received messages")}
 
-	frappe.db.set_value("Communication", received[0]["name"], "seen", 0)
+	values: dict[str, Any] = {"seen": 0}
+	if received[0]["status"] == "Closed" and comms[0]["status"] != "Closed":
+		# A message sent since took the conversation back to the inbox, where an archived message
+		# does not count as unread. That message answered this one.
+		values["status"] = "Replied"
+	frappe.db.set_value("Communication", received[0]["name"], values)
 	return {"success": True, "count": 1, "error": None}
 
 
