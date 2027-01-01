@@ -15,7 +15,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import DocType, Order
 from frappe.query_builder.functions import Count
-from frappe.utils import cint, validate_email_address
+from frappe.utils import cint, escape_html, validate_email_address
 
 from messaging.messaging.api.chat.attachments import message_files
 from messaging.messaging.api.chat.formatting import message_text
@@ -156,7 +156,10 @@ def _group_into_rooms(comms: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 		if external_name and not room_map[room_id].get("_external_name"):
 			room_map[room_id]["_external_name"] = external_name
 
-		if comm.get("sent_or_received") == "Received" and not comm.get("seen"):
+		# As get_unread_counts does: what was archived stays read when a conversation returns to
+		# the inbox.
+		archived = comm.get("status") == "Closed" and room_map[room_id]["_folder"] == "Inbox"
+		if comm.get("sent_or_received") == "Received" and not comm.get("seen") and not archived:
 			room_map[room_id]["unread_count"] = room_map[room_id].get("unread_count", 0) + 1
 
 	return room_map
@@ -255,7 +258,7 @@ def get_rooms(
 
 	if folder != "All":
 		room_map = {room_id: room for room_id, room in room_map.items() if room["_folder"] == folder}
-	if unread:
+	if cint(unread):
 		room_map = {room_id: room for room_id, room in room_map.items() if room["unread_count"]}
 
 	user_id_str = str(current_user_id or "")
@@ -314,14 +317,14 @@ def _valid_identifier(medium: str, identifier: str) -> str:
 		address = validate_email_address(identifier)
 		# It takes a comma-separated list too, and a room is with one address.
 		if not address or "," in address:
-			frappe.throw(_("{0} is not an e-mail address").format(frappe.bold(identifier)))
+			frappe.throw(_("{0} is not an e-mail address").format(frappe.bold(escape_html(identifier))))
 		return address
 
 	country = frappe.db.get_single_value("System Settings", "country")
 	code = str(frappe.db.get_value("Country", country, "code") or "").upper() if country else ""
 	number = convert_to_e164(identifier, code)
 	if not number:
-		frappe.throw(_("{0} is not a valid phone number").format(frappe.bold(identifier)))
+		frappe.throw(_("{0} is not a valid phone number").format(frappe.bold(escape_html(identifier))))
 	return cast(str, number)
 
 

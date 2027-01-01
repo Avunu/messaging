@@ -180,8 +180,6 @@ export interface EmailDraft {
 /** What the reply box hands over when its e-mail moves to the desk's dialog. */
 export interface PopOutEvent {
 	subject: string;
-	/** Whether the subject is one the user wrote, which starts a new e-mail thread. */
-	newSubject: boolean;
 	content: string;
 	files: MessageFile[];
 }

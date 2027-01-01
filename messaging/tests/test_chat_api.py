@@ -185,6 +185,33 @@ class TestReads(ChatTestCase):
 		self.assertEqual(len(api.get_rooms(search=self.phone, unread=True)["rooms"]), 1)
 		api.mark_messages_seen(room_id=self.room)
 		self.assertEqual(api.get_rooms(search=self.phone, unread=True)["rooms"], [])
+		for off in (0, "0"):
+			with self.subTest(off=off):
+				self.assertEqual(len(api.get_rooms(search=self.phone, unread=cast(Any, off))["rooms"]), 1)
+
+	def test_a_room_counts_its_unread_messages_as_the_channels_do(self) -> None:
+		def unread() -> int:
+			return api.get_rooms(search=self.phone)["rooms"][0]["unreadCount"]
+
+		before = api.get_unread_counts().get("SMS", 0)
+		make_communication(phone_no=self.phone, communication_date="2026-01-01 09:00:00")
+		api.archive_room(room_id=self.room)
+		self.assertEqual(unread(), 1)
+
+		# What was archived no longer counts once the conversation is back in the inbox.
+		make_communication(phone_no=self.phone, communication_date="2026-01-02 09:00:00")
+		self.assertEqual(unread(), 1)
+		self.assertEqual(api.get_unread_counts()["SMS"], before + 1)
+
+		# Unless it is marked as unread there.
+		api.archive_room(room_id=self.room)
+		make_communication(
+			phone_no=self.phone, sent_or_received="Sent", communication_date="2026-01-03 09:00:00"
+		)
+		self.assertEqual(unread(), 0)
+		api.mark_room_unread(room_id=self.room)
+		self.assertEqual(unread(), 1)
+		self.assertEqual(api.get_unread_counts()["SMS"], before + 1)
 
 
 class TestNewConversations(ChatTestCase):
@@ -229,6 +256,13 @@ class TestNewConversations(ChatTestCase):
 			with self.subTest(room_id), self.assertRaises(frappe.ValidationError):
 				api.get_room(room_id=room_id)
 
+	def test_a_refused_room_id_is_shown_as_text(self) -> None:
+		for medium in ("Email", "SMS"):
+			with self.subTest(medium), self.assertRaises(frappe.ValidationError) as refused:
+				api.get_room(room_id=f"{medium}:<img src=x onerror=alert(1)>")
+			self.assertNotIn("<img", str(refused.exception))
+			self.assertIn("&lt;img", str(refused.exception))
+
 	def test_search_recipients_offers_each_address_and_number(self) -> None:
 		email = f"{frappe.generate_hash(length=8)}@example.com"
 		contact = make_contact(phone=self.phone, email=email)
@@ -261,12 +295,16 @@ class TestNewConversations(ChatTestCase):
 		for subject, reply_to, answers in cases:
 			with self.subTest(subject, reply_to=reply_to), patch("frappe.sendmail") as sendmail:
 				frappe.db.delete("Communication", {"recipients": email, "sent_or_received": "Sent"})
+				first.db_set("status", "Open")
 				api.send_message(
 					room_id=f"Email:{email}", content="Hi", subject=subject, reply_message_id=reply_to
 				)
 				kwargs = sendmail.call_args.kwargs
 				self.assertEqual((kwargs["subject"], kwargs["in_reply_to"]), (subject, answers))
 				self.assertEqual("Old words" in kwargs["message"], bool(answers))
+				# Only what is answered counts as such.
+				status = frappe.db.get_value("Communication", first.name, "status")
+				self.assertEqual(status, "Replied" if answers else "Open")
 
 	def test_a_phone_call_is_not_answered_by_email(self) -> None:
 		make_communication(medium="Phone", phone_no=self.phone)

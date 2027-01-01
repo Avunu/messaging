@@ -94,8 +94,18 @@ class TestFormatting(IntegrationTestCase):
 		self.assertEqual(html.count("</blockquote>"), 3)
 		self.assertNotIn("&gt; ", html.split("gmail_attr")[1])
 
+		stepped = formatting.build_email_html("", "", ("> > a\n> b\nc", "Jo", "May 1"))
+		self.assertLess(stepped.index("a<br>\n</blockquote>"), stepped.index("b<br>\n</blockquote>"))
+
 		plain = formatting.build_email_html("1 < 2\nok", "", None)
 		self.assertEqual(plain, "<div>1 &lt; 2<br>\nok</div>")
+
+	def test_a_quote_of_any_depth_is_nested_only_so_far(self) -> None:
+		html = formatting.build_email_html("Hi", "", (">" * 5000 + "deep", "Jo", "May 1"))
+		depth = formatting.MAX_QUOTE_DEPTH
+		self.assertEqual(html.count("<blockquote"), depth + 1)
+		self.assertEqual(html.count("</blockquote>"), depth + 1)
+		self.assertIn("&gt;" * (5000 - depth) + "deep", html)
 
 	def test_sms_text_turns_the_reply_box_html_into_plain_text(self) -> None:
 		self.assertEqual(

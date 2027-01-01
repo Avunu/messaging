@@ -28,7 +28,7 @@ export const CHANNELS: Entry<CommunicationMedium>[] = [
 export const badge = (count = 0): string => (count > 99 ? "99+" : String(count));
 
 export const totalUnread = (counts: Partial<Record<CommunicationMedium, number>>): number =>
-	Object.values(counts).reduce((sum, count) => sum + count, 0);
+	Object.values(counts).reduce((sum, count) => sum + (count ?? 0), 0);
 
 export const folderLabel = (id: RoomFolder): string => FOLDERS.find((one) => one.id === id)?.label ?? id;
 export const channelLabel = (id: CommunicationMedium): string =>
@@ -51,6 +51,17 @@ export function typedRecipient(text: string): TypedRecipient | null {
 	}
 	return null;
 }
+
+/** A subject without its reply and forward prefixes, as _base_subject (api/chat/send.py) has it. */
+const baseSubject = (subject: string): string =>
+	subject
+		.replace(/^(\s*(re|fwd?)\s*:)+/i, "")
+		.trim()
+		.toLowerCase();
+
+/** Whether an e-mail's subject starts a new thread rather than answer one, as send_message decides. */
+export const startsThread = (subject: string, answered: string): boolean =>
+	Boolean(subject && answered) && baseSubject(subject) !== baseSubject(answered);
 
 /** The subject of an answer to an e-mail, as send_message (api/chat/send.py) makes it. */
 export const replySubject = (subject: string): string =>

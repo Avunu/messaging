@@ -64,8 +64,8 @@ export interface Host {
 	/** Shows a document beside the chat, where the page can. */
 	previewDocument?: (doctype: string, name: string) => Promise<void>;
 	createContact: (room: Room, created: (name: string) => void) => Promise<void>;
-	/** Continues an e-mail in a fuller editor, where the page has one. */
-	openEmailDialog?: (draft: EmailDraft) => Promise<void>;
+	/** Continues an e-mail in a fuller editor, where the page has one. Resolves to whether it opened. */
+	openEmailDialog?: (draft: EmailDraft) => Promise<boolean>;
 	readonly outbox?: Outbox;
 	unreadChanged?: (counts: Partial<Record<CommunicationMedium, number>>) => void;
 }

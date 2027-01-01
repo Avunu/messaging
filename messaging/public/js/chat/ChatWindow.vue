@@ -214,21 +214,14 @@ function onMenuButton(event: MouseEvent): void {
 /** Whether the list was on screen before the new message, to go back there when it is given up. */
 let composedFromList = false;
 
-watch(
-	() => props.composing,
-	(composing) => {
-		if (composing) composedFromList = listOpen.value;
-		if (narrow.value) listOpen.value = !composing && composedFromList;
-	},
-);
-
-// After the one above: a new message whose recipient was chosen ends in their conversation.
-watch(
-	() => props.openings,
-	() => {
-		if (narrow.value) listOpen.value = false;
-	},
-);
+// One watcher for both: choosing who a new message goes to ends it and opens their conversation at
+// once, and that goes before a return to the list.
+watch([() => props.composing, () => props.openings], ([composing, openings], [composed, opened]) => {
+	if (composing && !composed) composedFromList = listOpen.value;
+	if (!narrow.value) return;
+	if (openings !== opened) listOpen.value = false;
+	else if (composing !== composed) listOpen.value = !composing && composedFromList;
+});
 
 const observer = new ResizeObserver(([entry]) => {
 	const wasNarrow = narrow.value;

@@ -58,10 +58,13 @@ async function createContact(room: Room, created: (name: string) => void): Promi
 	);
 }
 
-/** Continues an e-mail in the desk's e-mail dialog, which has Cc, Bcc, templates and scheduling. */
-async function openEmailDialog(draft: EmailDraft): Promise<void> {
+/**
+ * Continues an e-mail in the desk's e-mail dialog, which has Cc, Bcc, templates and scheduling.
+ * Resolves to whether it opened.
+ */
+async function openEmailDialog(draft: EmailDraft): Promise<boolean> {
 	const Composer = frappe.views.CommunicationComposer;
-	if (!Composer) return;
+	if (!Composer) return false;
 	const last = draft.answers ? await frappe.db.get_doc("Communication", draft.answers) : null;
 	const composer = new Composer({
 		title: draft.subject || __("New Email"),
@@ -90,6 +93,7 @@ async function openEmailDialog(draft: EmailDraft): Promise<void> {
 		(composer.attachments ??= []).push(attachment);
 		composer.render_attachment_rows(attachment);
 	}
+	return true;
 }
 
 const INDICATORS: Record<Tone, string> = { success: "green", error: "red", warning: "orange", info: "blue" };

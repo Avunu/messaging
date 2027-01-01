@@ -70,7 +70,7 @@
 					:placeholder="__('Type a message...')"
 					:send="onSend"
 					@clear-reply="replyTo = null"
-					@pop-out="onPopOut"
+					:open-in-dialog="openInDialog"
 				/>
 			</template>
 		</ChatWindow>
@@ -101,7 +101,7 @@ import {
 } from "./actions";
 import { plainText, toChat, toMessage } from "./adapter";
 import type { RoomEndpoint } from "./api";
-import { channelLabel, folderLabel, FOLDERS, replySubject } from "./channels";
+import { channelLabel, folderLabel, FOLDERS, replySubject, startsThread } from "./channels";
 import ChannelRail from "./ChannelRail.vue";
 import ChatFooter from "./ChatFooter.vue";
 import ChatWindow from "./ChatWindow.vue";
@@ -271,19 +271,32 @@ const suggestedSubject = computed(() => {
 	return isEmail.value && subject ? replySubject(subject) : "";
 });
 
-async function onPopOut(draft: PopOutEvent): Promise<void> {
+async function openInDialog(draft: PopOutEvent): Promise<boolean> {
 	const room = currentRoom.value;
-	if (!room) return;
+	if (!room) return false;
+	const reply = replyTo.value;
 	// As send_message does: a subject of its own starts a new thread, unless it is a given reply.
-	const answers = draft.newSubject && !replyTo.value ? undefined : answered.value?._id;
-	replyTo.value = null;
-	await page.openEmailDialog?.({
-		recipients: room.roomId.slice(room.roomId.indexOf(":") + 1),
-		subject: draft.subject,
-		content: draft.content,
-		files: draft.files,
-		answers,
-	});
+	const newThread = !reply && startsThread(draft.subject, answered.value?.subject ?? "");
+	let opened = false;
+	try {
+		opened = Boolean(
+			await page.openEmailDialog?.({
+				recipients: room.roomId.slice(room.roomId.indexOf(":") + 1),
+				subject: draft.subject,
+				content: draft.content,
+				files: draft.files,
+				answers: newThread ? undefined : answered.value?._id,
+			}),
+		);
+	} catch (error) {
+		console.error("Failed to open the e-mail dialog:", error);
+	}
+	if (!opened) {
+		page.notify(__("The e-mail dialog did not open"), "error");
+	} else if (replyTo.value === reply) {
+		replyTo.value = null;
+	}
+	return opened;
 }
 
 async function onSend(event: SendMessageEvent): Promise<boolean> {
