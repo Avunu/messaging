@@ -16,7 +16,7 @@ from frappe.realtime import get_doctype_room
 from frappe.tests.classes import IntegrationTestCase
 from werkzeug.test import EnvironBuilder
 
-from messaging.messaging.api.chat import api, attachments
+from messaging.messaging.api.chat import api, attachments, send
 from messaging.tests.utils import (
 	as_user,
 	make_communication,
@@ -401,6 +401,31 @@ class TestChanges(ChatTestCase):
 		assert answered is not None
 		self.assertIn("Yes, Tuesday works.", answered["content"])
 		self.assertNotIn("Can we move it?", answered["content"])
+
+	def test_a_message_sent_again_with_its_id_goes_out_once(self) -> None:
+		client_id = frappe.generate_hash(length=20)
+		with patch(TWILIO_SEND, return_value={"success": True, "errors": []}) as send_sms:
+			first = api.send_message(room_id=self.room, content="<p>On my way</p>", client_id=client_id)
+			again = api.send_message(room_id=self.room, content="<p>On my way</p>", client_id=client_id)
+			other = api.send_message(room_id=self.room, content="<p>On my way</p>")
+		assert first["message"] and again["message"] and other["message"]
+		self.assertEqual(again["message"], first["message"])
+		self.assertNotEqual(other["message"]["_id"], first["message"]["_id"])
+		self.assertEqual(send_sms.call_count, 2)
+
+		# The ID is the sender's own: it does not show another user's message.
+		with as_user(make_user(roles=("System Manager",))):
+			self.assertIsNone(send._sent_as(client_id))
+
+	def test_two_sends_of_one_message_at_once_store_one(self) -> None:
+		client_id = frappe.generate_hash(length=20)
+		with patch(TWILIO_SEND, return_value={"success": True, "errors": []}) as send_sms:
+			first = api.send_message(room_id=self.room, content="Hi", client_id=client_id)["message"]
+			# The second one looked before the first was stored.
+			with patch.object(send, "_sent_as", side_effect=[None, first]), patch("frappe.db.rollback"):
+				result = api.send_message(room_id=self.room, content="Hi", client_id=client_id)
+		self.assertEqual(result, {"success": True, "message": first, "error": None})
+		send_sms.assert_called_once()
 
 	def upload(self, name: str = "map.txt", **fields: Any) -> File:
 		"""A file as the reply box uploads it: private, and attached to nothing yet."""

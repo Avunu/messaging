@@ -19,6 +19,8 @@ declare global {
 	 * DocType declares the same entry, and its fields merge into the same interface.
 	 */
 	interface FrappeDocTypes {
+		"Communication": FrappeDocTypeFields.Communication;
+		"Communication Link": FrappeDocTypeFields.CommunicationLink;
 		"Contact": FrappeDocTypeFields.Contact;
 		"Contact Email": FrappeDocTypeFields.ContactEmail;
 		"Contact Phone": FrappeDocTypeFields.ContactPhone;
@@ -37,6 +39,103 @@ declare global {
 
 	/** The data fields of each registered DocType, by frappe's controller class name. */
 	namespace FrappeDocTypeFields {
+		/**
+		 * DocType "Communication" — frappe, module Core.
+		 * `frappe/frappe/core/doctype/communication/communication.json`
+		 * Included because it is customised by messaging/messaging/messaging/custom/communication.json.
+		 */
+		interface Communication {
+			/** Subject · Small Text */
+			subject?: string | null;
+			/** Type · Select */
+			communication_medium?: "Email" | "Chat" | "Phone" | "SMS" | "Event" | "Meeting" | "Visit" | "Other" | "" | null;
+			/** From · Data */
+			sender?: string | null;
+			/** To · Code */
+			recipients?: string | null;
+			/** CC · Code */
+			cc?: string | null;
+			/** BCC · Code */
+			bcc?: string | null;
+			/** Phone No. · Data */
+			phone_no?: string | null;
+			/** Delivery Status · Select */
+			delivery_status?: "Sent" | "Bounced" | "Opened" | "Marked As Spam" | "Rejected" | "Delayed" | "Soft-Bounced" | "Clicked" | "Recipient Unsubscribed" | "Error" | "Expired" | "Sending" | "Read" | "Scheduled" | "" | null;
+			/** Message · Text Editor */
+			content?: string | null;
+			/** Text Content · Code */
+			text_content?: string | null;
+			/** Communication Type · Select */
+			communication_type?: "Communication" | "Automated Message" | "" | null;
+			/** Status · Select */
+			status?: "Open" | "Replied" | "Closed" | "Linked" | "" | null;
+			/** Sent or Received · Select */
+			sent_or_received?: "Sent" | "Received" | "" | null;
+			/** Date · Datetime */
+			communication_date?: string | null;
+			/** Sent Read Receipt · Check */
+			read_receipt?: 0 | 1;
+			/** From Full Name · Data */
+			sender_full_name?: string | null;
+			/** Read by Recipient · Check */
+			read_by_recipient?: 0 | 1;
+			/** Read by Recipient On · Datetime */
+			read_by_recipient_on?: string | null;
+			/** Reference Document Type · Link → DocType */
+			reference_doctype?: string | null;
+			/** Reference Name · Dynamic Link */
+			reference_name?: string | null;
+			/** Reference Owner · Read Only */
+			reference_owner?: string | null;
+			/** Email Account · Link → Email Account */
+			email_account?: string | null;
+			/** In Reply To · Link → Communication */
+			in_reply_to?: string | null;
+			/** User · Link → User */
+			user?: string | null;
+			/** Unread Notification Sent · Check */
+			unread_notification_sent?: 0 | 1;
+			/** Seen · Check */
+			seen?: 0 | 1;
+			// _user_tags (Data) — a standard field, typed by frappe-types
+			/** Message ID · Small Text */
+			message_id?: string | null;
+			/** UID · Int */
+			uid?: number | null;
+			/** Email Status · Select */
+			email_status?: "Open" | "Spam" | "Trash" | "" | null;
+			/** Has Attachment · Check */
+			has_attachment?: 0 | 1;
+			/** Email Template · Link → Email Template */
+			email_template?: string | null;
+			/** Timeline Links · Table → Communication Link */
+			timeline_links: FrappeChildRow<"Communication Link">[];
+			/** IMAP Folder · Data */
+			imap_folder?: string | null;
+			/** Send After · Datetime */
+			send_after?: string | null;
+			/** Messaging Client ID · Data · Custom Field, messaging/messaging/messaging/custom/communication.json */
+			messaging_client_id?: string | null;
+		}
+
+		/**
+		 * DocType "Communication Link" — frappe, module Core.
+		 * `frappe/frappe/core/doctype/communication_link/communication_link.json`
+		 * Included because it is a child table of Communication.timeline_links.
+		 */
+		interface CommunicationLink {
+			/** The DocTypes on this bench with a Table of Communication Link: the forms its events run on. */
+			parenttype: "Communication";
+			/** Link DocType · Link → DocType */
+			link_doctype?: string | null;
+			/** Link Name · Dynamic Link */
+			link_name?: string | null;
+			/** Link Title · Read Only */
+			link_title?: string | null;
+			/** Communication Date · Datetime */
+			communication_date?: string | null;
+		}
+
 		/**
 		 * DocType "Contact" — frappe, module Contacts.
 		 * `frappe/frappe/contacts/doctype/contact/contact.json`
@@ -348,10 +447,14 @@ declare global {
 			p256dh_key?: string | null;
 			/** Auth Key · Data */
 			auth_key?: string | null;
+			/** Opens In · Select */
+			opens_in?: "Desk" | "App" | "" | null;
 		}
 	}
 }
 
+export type Communication = FrappeDocTypeFields.Communication;
+export type CommunicationLink = FrappeDocTypeFields.CommunicationLink;
 export type Contact = FrappeDocTypeFields.Contact;
 export type ContactEmail = FrappeDocTypeFields.ContactEmail;
 export type ContactPhone = FrappeDocTypeFields.ContactPhone;

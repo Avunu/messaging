@@ -67,6 +67,19 @@ class TestPush(IntegrationTestCase):
 			push.remove_push_subscription(sub["endpoint"])
 			self.assertEqual(push.get_push_subscription_status(), {"subscribed": False, "count": 0})
 
+	def test_a_subscription_says_where_its_notifications_open(self) -> None:
+		user = make_user(roles=("System Manager",))
+		sub = subscription()
+		with as_user(user):
+			for opens_in in ("Desk", "App"):
+				push.save_push_subscription(json.dumps(sub), opens_in=opens_in)
+				self.assertEqual(
+					frappe.db.get_value("Push Subscription", {"user": user}, "opens_in"), opens_in
+				)
+			with self.assertRaises(frappe.ValidationError):
+				push.save_push_subscription(json.dumps(sub), opens_in="Elsewhere")
+		self.assertEqual(push.chat_url("SMS:1", "App"), "/messaging#room=SMS%3A1")
+
 	def test_a_subscription_needs_a_user_and_an_endpoint(self) -> None:
 		with as_user("Guest"), self.assertRaises(frappe.PermissionError):
 			push.save_push_subscription(json.dumps(subscription()))
@@ -105,6 +118,18 @@ class TestSendPush(IntegrationTestCase):
 		self.assertEqual(payload["tag"], "messaging-chat-SMS:+12025550100")
 		self.assertEqual(payload["url"], "/desk/communication/view/chat#room=SMS%3A%2B12025550100")
 		self.assertEqual(webpush.call_args.kwargs["vapid_claims"], {"sub": "mailto:ops@example.com"})
+
+	def test_the_app_gets_its_own_address_and_the_unread_count(self) -> None:
+		frappe.db.set_value("Push Subscription", self.subs[0], "opens_in", "App")
+		push.get_vapid_public_key()
+		with patch(WEBPUSH, return_value=MagicMock(status_code=201)) as webpush:
+			push.send_push_to_user(self.user, "Title", "Body", room_id="SMS:1", unread=3)
+		payloads = [json.loads(call.kwargs["data"]) for call in webpush.call_args_list]
+		self.assertEqual({one["unread"] for one in payloads}, {3})
+		self.assertEqual(
+			sorted(one["url"] for one in payloads),
+			["/desk/communication/view/chat#room=SMS%3A1"] * 2 + ["/messaging#room=SMS%3A1"],
+		)
 
 	def test_expired_subscriptions_are_deleted_and_failures_logged(self) -> None:
 		push.get_vapid_public_key()

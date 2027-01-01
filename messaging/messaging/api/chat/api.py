@@ -159,6 +159,7 @@ def send_message(
 	files: str | list | None = None,
 	reply_message_id: str = "",
 	subject: str = "",
+	client_id: str = "",
 ) -> SendMessageResponse:
 	"""
 	Send a new message in a conversation.
@@ -169,6 +170,8 @@ def send_message(
 		files: The files to send, each a dict with the `url` upload_file gave it (JSON string or list)
 		reply_message_id: Communication name of message being replied to
 		subject: Email subject (optional, auto-generated if empty)
+		client_id: The sender's own ID for the message, with which it can be sent again safely
+			when the answer got lost
 
 	Returns:
 		SendMessageResponse with the created message or error
@@ -180,6 +183,7 @@ def send_message(
 		files=files,
 		reply_message_id=reply_message_id,
 		subject=subject,
+		client_id=client_id,
 	)
 
 
@@ -394,6 +398,9 @@ def _send_push_for_received(
 		distinct=True,
 	)
 
+	# For the badge on the app's icon, the same for every reader.
+	unread = _get_unread_count() if subscribed_users else 0
+
 	for row in subscribed_users:
 		user = row["user"]
 		# The notification carries the message, so only users who may read it get one.
@@ -407,6 +414,7 @@ def _send_push_for_received(
 				body=body,
 				room_id=room_id,
 				communication_name=doc_name,
+				unread=unread,
 			)
 		except Exception as e:
 			frappe.log_error(

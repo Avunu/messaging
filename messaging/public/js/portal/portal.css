@@ -1,0 +1,113 @@
+/* Copyright (c) 2026, Avunu LLC and contributors
+   For license information, please see license.txt */
+
+/*
+ * The desk's variables that the chat is drawn with. frappe-ui names the colours they come from the
+ * same way the desk does, and has them for both themes.
+ */
+:root {
+	--neutral: var(--ink-base);
+	--primary: var(--ink-gray-9);
+	--bg-color: var(--surface-base);
+	--fg-color: var(--surface-base);
+	--card-bg: var(--surface-base);
+	--control-bg: var(--surface-gray-2);
+	--subtle-fg: var(--surface-gray-2);
+	--fg-hover-color: var(--surface-gray-2);
+	--text-color: var(--ink-gray-8);
+	--text-muted: var(--ink-gray-6);
+	--text-light: var(--ink-gray-5);
+	--border-color: var(--outline-gray-1);
+	--text-xs: 12px;
+	--text-sm: 13px;
+	--text-md: 14px;
+	--text-lg: 16px;
+	--text-xl: 17px;
+	--weight-semibold: 600;
+	--border-radius-tiny: 4px;
+	--border-radius: 8px;
+	--border-radius-md: 10px;
+	--shadow-lg: 0 8px 24px rgb(0 0 0 / 18%);
+	--blue-100: #e6f4ff;
+	--blue-500: #0d8ef8;
+	--blue-600: #077ddf;
+	--green-500: #43ac79;
+	--green-600: #268c5c;
+	--orange-500: #e86c13;
+	--red-500: #e03434;
+	--red-600: #ce2c2c;
+	--gray-200: #ededed;
+	--gray-500: #999;
+}
+
+[data-theme="dark"] {
+	color-scheme: dark;
+	--blue-100: #0b2e4f;
+	--blue-500: #1c6ec4;
+	--blue-600: #1c6ec4;
+	--red-600: #f07070;
+	--gray-200: #424242;
+}
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+	overscroll-behavior: none;
+	background: var(--bg-color);
+	color: var(--text-color);
+	font-family: InterVar, Inter, system-ui, sans-serif;
+	-webkit-tap-highlight-color: transparent;
+}
+
+#app {
+	position: fixed;
+	inset: 0 0 auto;
+	height: var(--portal-height, 100dvh);
+}
+
+.portal {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+.portal-chat {
+	flex: 1;
+	min-height: 0;
+}
+
+/* Above the home indicator of a phone, which the tabs leave room for themselves. */
+.portal .chat-footer-wrapper {
+	padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+
+/* iOS zooms in on a field with smaller text. */
+@media (pointer: coarse) {
+	.portal input,
+	.portal .ProseMirror {
+		font-size: 16px !important;
+	}
+}
+
+.portal-refused {
+	max-width: 480px;
+	margin: 20vh auto 0;
+	padding: 0 24px;
+}
+
+.portal-refused h1 {
+	margin-bottom: 12px;
+	font-size: 20px;
+	font-weight: 600;
+}
+
+.portal-refused p {
+	margin-bottom: 12px;
+}
+
+.portal-refused a {
+	text-decoration: underline;
+}

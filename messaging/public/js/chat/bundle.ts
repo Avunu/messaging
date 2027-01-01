@@ -30,6 +30,8 @@ import type {
 import { AdvancedChatPlugin } from "@advanced-chat/components";
 import { createApp, h, type Component, type App } from "vue";
 import ChatViewComponent from "./ChatView.vue";
+import { deskHost } from "./desk";
+import { setHost } from "./host";
 import { composing } from "./requestedRoom";
 import { chatStrings } from "./theme";
 import {
@@ -154,6 +156,10 @@ class ChatView {
 				composing.value = true;
 			});
 		}
+
+		this.page.add_menu_item(__("Open as an App"), () => {
+			window.open("/messaging", "_blank", "noopener");
+		});
 
 		// Refresh
 		this.page.add_menu_item(__("Refresh"), () => {
@@ -464,6 +470,8 @@ if (!frappe.views.view_modes?.includes(CHAT_VIEW)) {
 	frappe.views.view_modes?.push(CHAT_VIEW);
 }
 if (frappe.views.view_icon_map) frappe.views.view_icon_map[CHAT_VIEW] = "message-circle";
+
+setHost(deskHost);
 
 // Initialize ListViewSelect extension
 extendListViewSelect();

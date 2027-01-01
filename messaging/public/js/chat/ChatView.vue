@@ -8,6 +8,7 @@
 			:current-user="{ id: currentUser._id }"
 			:chats="chats"
 			:chat="currentRoom && toChat(currentRoom)"
+			:openings="openings"
 			:messages="chatMessages"
 			:composing="composing"
 			:theme="{ base: isDark ? 'dark' : 'light', overrides: deskStyles }"
@@ -15,6 +16,9 @@
 			:chats-loaded="roomsLoaded"
 			:loading-messages="loadingMessages"
 			:messages-loaded="messagesLoaded"
+			v-model:conversation-shown="conversationShown"
+			:tabs="page.standalone"
+			@close-compose="composing = false"
 			@open-chat="onOpenRoom"
 			@fetch-more-chats="fetchMoreRooms"
 			@fetch-messages="fetchOlderMessages"
@@ -25,14 +29,31 @@
 			@download-file="openInNewTab"
 		>
 			<template #rail>
-				<ChannelRail v-model:folder="folder" v-model:medium="medium" :unread="unreadCounts" />
+				<ChannelRail
+					v-model:folder="folder"
+					v-model:medium="medium"
+					:unread="unreadCounts"
+					:has-more="page.standalone"
+					@more="$emit('more')"
+				/>
 			</template>
-			<template #list-header>
+			<template #tabs>
+				<TabBar
+					v-model:medium="medium"
+					:unread="unreadCounts"
+					:can-compose="permissions.create"
+					@compose="composing = true"
+					@more="$emit('more')"
+				/>
+			</template>
+			<template #list-header="{ withTabs }">
 				<ListHeader
 					v-model:search="search"
 					v-model:unread-only="unreadOnly"
-					:title="listTitle"
-					:can-compose="permissions.create"
+					:title="withTabs ? folderLabel(folder) : listTitle"
+					:can-compose="permissions.create && !withTabs"
+					:folder-menu="withTabs"
+					@folders="openFolderMenu"
 					@compose="composing = true"
 				/>
 			</template>
@@ -80,27 +101,34 @@ import {
 } from "./actions";
 import { plainText, toChat, toMessage } from "./adapter";
 import type { RoomEndpoint } from "./api";
-import { channelLabel, folderLabel, replySubject, startsThread } from "./channels";
+import { channelLabel, folderLabel, FOLDERS, replySubject, startsThread } from "./channels";
 import ChannelRail from "./ChannelRail.vue";
 import ChatFooter from "./ChatFooter.vue";
 import ChatWindow from "./ChatWindow.vue";
 import ContextMenu from "./ContextMenu.vue";
-import { createContact, openEmailDialog, openInSidePanel } from "./desk";
+import { host } from "./host";
 import ListHeader from "./ListHeader.vue";
 import NewChat from "./NewChat.vue";
 import { composing, requestedRoom, takeRoomFromUrl } from "./requestedRoom";
+import TabBar from "./TabBar.vue";
 import { deskStyles } from "./theme";
-import type { ActionResponse, PopOutEvent, ReplyMessage, Room, SendMessageEvent } from "./types";
+import type { ActionResponse, PopOutEvent, ReplyMessage, Room, RoomFolder, SendMessageEvent } from "./types";
 import { useChat } from "./useChat";
 
-// Globals of the desk, which a template does not see by itself.
-const { __, frappe } = window;
+// A global of the page, which a template does not see by itself.
+const { __ } = window;
+
+/** The page's own menu was asked for, which only the standalone app has. */
+defineEmits<{ more: [] }>();
+
+const page = host();
 
 const {
 	currentUser,
 	rooms,
 	currentRoom,
 	messages,
+	conversationShown,
 	loadingRooms,
 	loadingMessages,
 	roomsLoaded,
@@ -122,12 +150,7 @@ const {
 	removeMessage,
 } = useChat();
 
-const permissions: ChatPermissions = {
-	create: frappe.model.can_create("Communication"),
-	write: frappe.model.can_write("Communication"),
-	delete: frappe.model.can_delete("Communication"),
-	createContact: frappe.model.can_create("Contact"),
-};
+const permissions: ChatPermissions = page.permissions;
 
 const replyTo = ref<ReplyMessage | null>(null);
 
@@ -147,21 +170,30 @@ const listTitle = computed(() =>
 // Conversations
 // ---------------------------------------------------------------------------
 
+const openings = ref(0);
+
 function onOpenRoom(roomId: string): void {
+	openings.value++;
 	// A reply answers a message of the conversation it was started in.
 	if (roomId !== currentRoom.value?.roomId) replyTo.value = null;
 	composing.value = false;
 	openRoom(roomId);
 }
 
+/** Shows a document beside the chat, or on its own where there is no room for that. */
+async function showDocument(doctype: string, name: string): Promise<void> {
+	if (page.previewDocument) await page.previewDocument(doctype, name);
+	else page.openDocument(doctype, name);
+}
+
 /** Shows who a conversation is with, or offers to add them. */
 async function onOpenContact(room: Room): Promise<void> {
 	if (room.contactName) {
-		await openInSidePanel("Contact", room.contactName);
+		await showDocument("Contact", room.contactName);
 	} else if (permissions.createContact) {
-		await createContact(room, async (name) => {
+		await page.createContact(room, async (name) => {
 			await refreshRoom(room.roomId);
-			await openInSidePanel("Contact", name);
+			await page.previewDocument?.("Contact", name);
 		});
 	}
 }
@@ -173,24 +205,12 @@ watch([requestedRoom, currentUser], ([roomId, user]) => {
 	onOpenRoom(roomId);
 });
 
-const confirmed = (question: string): Promise<boolean> =>
-	new Promise((resolve) => {
-		frappe.confirm(
-			question,
-			() => resolve(true),
-			() => resolve(false),
-		);
-	});
-
-/** Runs an action and says how it went. The server's own errors reach the user through frappe.call. */
+/** Runs an action and says how it went. The host has shown the server's own errors. */
 async function report(action: Promise<ActionResponse>, done: string): Promise<void> {
 	try {
 		const result = await action;
-		frappe.show_alert(
-			result.success
-				? { message: done, indicator: "green" }
-				: { message: result.error || __("That did not work"), indicator: "red" },
-		);
+		if (result.success) page.notify(done, "success");
+		else page.notify(result.error || __("That did not work"), "error");
 	} catch {
 		// api.ts has logged it.
 	}
@@ -216,13 +236,17 @@ const MOVES: Partial<Record<RoomActionId, { endpoint: RoomEndpoint; done: string
 async function onRoomAction(action: RoomActionId, roomId: string): Promise<void> {
 	const move = MOVES[action];
 	if (move) {
-		if (move.question && !(await confirmed(move.question))) return;
+		if (move.question && !(await page.confirm(move.question))) return;
 		await report(moveRoom(move.endpoint, roomId), move.done);
 	} else if (action === "openContact") {
 		const room = findRoom(roomId);
 		if (room) await onOpenContact(room);
 	} else if (action === "markRead") {
-		await markRead(roomId);
+		try {
+			await markRead(roomId);
+		} catch {
+			// api.ts has logged it.
+		}
 	} else if (action === "markUnread") {
 		await report(markUnread(roomId), __("Marked as unread"));
 	}
@@ -255,18 +279,20 @@ async function openInDialog(draft: PopOutEvent): Promise<boolean> {
 	const newThread = !reply && startsThread(draft.subject, answered.value?.subject ?? "");
 	let opened = false;
 	try {
-		opened = await openEmailDialog({
-			recipients: room.roomId.slice(room.roomId.indexOf(":") + 1),
-			subject: draft.subject,
-			content: draft.content,
-			files: draft.files,
-			answers: newThread ? undefined : answered.value?._id,
-		});
+		opened = Boolean(
+			await page.openEmailDialog?.({
+				recipients: room.roomId.slice(room.roomId.indexOf(":") + 1),
+				subject: draft.subject,
+				content: draft.content,
+				files: draft.files,
+				answers: newThread ? undefined : answered.value?._id,
+			}),
+		);
 	} catch (error) {
 		console.error("Failed to open the e-mail dialog:", error);
 	}
 	if (!opened) {
-		frappe.show_alert({ message: __("The e-mail dialog did not open"), indicator: "red" });
+		page.notify(__("The e-mail dialog did not open"), "error");
 	} else if (replyTo.value === reply) {
 		replyTo.value = null;
 	}
@@ -286,6 +312,14 @@ async function onMessageAction(action: MessageActionId, id: string): Promise<voi
 	if (!message) return;
 
 	switch (action) {
+		case "retry":
+			await page.outbox?.retry(id);
+			break;
+		case "discard":
+			if (await page.confirm(__("Discard this message? It has not been sent."))) {
+				await page.outbox?.discard(id);
+			}
+			break;
 		case "reply":
 			replyTo.value = {
 				_id: message._id,
@@ -295,23 +329,23 @@ async function onMessageAction(action: MessageActionId, id: string): Promise<voi
 			};
 			break;
 		case "copy":
-			frappe.utils.copy_to_clipboard(plainText(message.content ?? ""));
+			page.copy(plainText(message.content ?? ""));
 			break;
 		case "viewDetails":
-			await openInSidePanel("Communication", id);
+			// The mark of a message that failed to send opens this.
+			if (message.queued) page.notify(message.error || __("This message is waiting to be sent"), "info");
+			else await showDocument("Communication", id);
 			break;
 		case "openCommunication":
-			openInNewTab(communicationLink(id));
+			page.openDocument("Communication", id);
 			break;
 		case "delete":
-			if (!(await confirmed(__("Delete this message?")))) return;
+			if (!(await page.confirm(__("Delete this message?")))) return;
 			await report(removeMessage(id), __("Message deleted"));
 			if (replyTo.value?._id === id) replyTo.value = null;
 			break;
 	}
 }
-
-const communicationLink = (name: string): string => frappe.utils.get_form_link("Communication", name);
 
 function openInNewTab(url: string): void {
 	window.open(url, "_blank", "noopener");
@@ -354,8 +388,23 @@ function openMessageMenu({ x, y }: MenuPlace, id: string): void {
 		x,
 		y,
 		label: __("Message actions"),
-		items: messageActions(permissions, message),
+		items: messageActions(permissions, message, Boolean(page.previewDocument)),
 		run: (action) => onMessageAction(action as MessageActionId, id),
+	};
+}
+
+function openFolderMenu({ x, y }: MenuPlace): void {
+	menu.value = {
+		key: `folders:${Date.now()}`,
+		x,
+		y,
+		label: __("Folders"),
+		items: FOLDERS.map(({ id, label, icon }) => ({ id, label, menuIcon: icon })),
+		// Whole, as the rail opens it.
+		run: (id) => {
+			folder.value = id as RoomFolder;
+			medium.value = "All";
+		},
 	};
 }
 
@@ -366,10 +415,10 @@ function onMenuSelect(item: MenuItem): void {
 }
 
 // ---------------------------------------------------------------------------
-// The desk's theme
+// The page's theme
 // ---------------------------------------------------------------------------
 
-/** The desk writes the theme in effect, "automatic" resolved, to data-theme. */
+/** The page writes the theme in effect, "automatic" resolved, to data-theme. */
 const isDark = ref(false);
 const updateTheme = (): void => {
 	isDark.value = document.documentElement.getAttribute("data-theme") === "dark";
@@ -380,9 +429,13 @@ onMounted(() => {
 	updateTheme();
 	themeObserver.observe(document.documentElement, { attributeFilter: ["data-theme"] });
 	takeRoomFromUrl();
+	window.addEventListener("hashchange", takeRoomFromUrl);
 	initialize();
 });
-onBeforeUnmount(() => themeObserver.disconnect());
+onBeforeUnmount(() => {
+	themeObserver.disconnect();
+	window.removeEventListener("hashchange", takeRoomFromUrl);
+});
 </script>
 
 <style>

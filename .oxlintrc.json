@@ -145,13 +145,13 @@
 			}
 		},
 		{
-			"files": ["messaging/public/js/chat/bundle.ts"],
+			"files": ["messaging/public/js/chat/bundle.ts", "messaging/public/js/portal/main.ts"],
 			"rules": {
 				"import/no-unassigned-import": "off"
 			}
 		},
 		{
-			"files": ["messaging/public/js/chat/sw-messaging.js"],
+			"files": ["messaging/public/js/portal/**"],
 			"rules": {
 				"unicorn/require-post-message-target-origin": "off"
 			}

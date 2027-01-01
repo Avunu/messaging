@@ -6,7 +6,7 @@
 	<Teleport to="body">
 		<!-- The app's styles are scoped under this class (postcss.config.mjs). -->
 		<div class="messaging-chat-root">
-			<div class="chat-menu-backdrop" @pointerdown="$emit('close')" @contextmenu.prevent="$emit('close')" />
+			<div class="chat-menu-backdrop" @click="$emit('close')" @contextmenu.prevent="$emit('close')" />
 			<div
 				ref="menu"
 				class="chat-menu"
@@ -39,6 +39,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
 import type { MenuItem } from "./actions";
+import { icon } from "./icons";
 
 const props = defineProps<{ items: MenuItem[]; x: number; y: number; label: string }>();
 const emit = defineEmits<{ select: [item: MenuItem]; close: [] }>();
@@ -51,7 +52,6 @@ const left = ref(props.x);
 const top = ref(props.y);
 const returnFocusTo = document.activeElement;
 
-const icon = (name: string): string => frappe.utils.icon(name, "sm");
 const close = (): void => emit("close");
 
 function focusItem(step: 1 | -1 | "first" | "last"): void {
@@ -143,9 +143,5 @@ onBeforeUnmount(() => {
 .chat-menu-danger {
 	margin-top: 4px;
 	color: var(--red-600);
-}
-
-.chat-menu-danger .icon {
-	stroke: currentColor;
 }
 </style>

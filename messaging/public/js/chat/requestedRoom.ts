@@ -11,11 +11,13 @@ export const requestedRoom = ref<string | null>(null);
 /** Whether the chat asks who a new message goes to. The page's menu opens that too. */
 export const composing = ref(false);
 
-/** Takes the room out of `/desk/communication/view/chat#room=…`, the URL of a notification. */
+/** Takes what the URL asks for: `#room=…` in a notification's, `#compose` in the app's shortcut. */
 export function takeRoomFromUrl(): void {
-	const room = new URLSearchParams(window.location.hash.slice(1)).get("room");
-	if (!room) return;
-	requestedRoom.value = room;
+	const asked = new URLSearchParams(window.location.hash.slice(1));
+	const room = asked.get("room");
+	if (!room && !asked.has("compose")) return;
+	if (room) requestedRoom.value = room;
+	else composing.value = true;
 	// So that a reload, or a copy of the URL, does not open it again.
 	history.replaceState(history.state, "", window.location.pathname + window.location.search);
 }

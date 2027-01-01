@@ -12,6 +12,7 @@
 		"messaging/www/**",
 		"**/web_form/**",
 		"messaging/templates/**",
-		"messaging/public/js/chat/**"
+		"messaging/public/js/chat/**",
+		"messaging/public/js/portal/**"
 	]
 }

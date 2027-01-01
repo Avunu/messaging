@@ -98,5 +98,25 @@
 		"width": 2880,
 		"height": 1800,
 		"sha256": "78d939f893469f8591652428334583f3e64d4dd8f3a3874c6679b6583a006527"
+	},
+	{
+		"name": "phone",
+		"theme": "dark",
+		"alt": "The app on a phone: conversations with their unread counts, a button for a new message, and tabs for the channels at the foot of the screen",
+		"featured": true,
+		"readme": "feature",
+		"width": 780,
+		"height": 1688,
+		"sha256": "fc7ce2d2ad8ca59f6e28769fb2c08b53aca477c5b6ee6eceeadb45d330ebcc80"
+	},
+	{
+		"name": "phone",
+		"theme": "light",
+		"alt": "The app on a phone: conversations with their unread counts, a button for a new message, and tabs for the channels at the foot of the screen",
+		"featured": true,
+		"readme": "feature",
+		"width": 780,
+		"height": 1688,
+		"sha256": "4c97d974828f9cfcb4dc1033fa2d397e25eb67400ff308649c4ad8c84316e443"
 	}
 ]

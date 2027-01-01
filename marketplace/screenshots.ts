@@ -7,6 +7,7 @@ import type { Action, ShotSpec } from "./shots.d.ts";
 // its title.
 const CHAT = "/desk/communication/view/chat";
 const ROOM = ".acc-room-item";
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 2 };
 // The banner that offers push notifications until a user answers it: "Not now" dismisses it.
 const DISMISS_PUSH_BANNER: Action = { eval: "document.querySelector('.push-banner-dismiss')?.click();" };
 
@@ -88,6 +89,23 @@ export default {
 			// The report's running time differs each time.
 			hide: [".report-footer"],
 			actions: [{ wait: 800 }],
+			readme: "feature",
+			featured: true,
+		},
+		{
+			name: "phone",
+			route: "/messaging",
+			alt: "The app on a phone: conversations with their unread counts, a button for a new message, and tabs for the channels at the foot of the screen",
+			waitFor: ROOM,
+			actions: [
+				{ wait: 800 },
+				// The offer of push notifications, until a user answers it.
+				{
+					eval: "document.querySelector('.portal-strip .portal-button:not(.portal-button-primary)')?.click();",
+				},
+				{ wait: 300 },
+			],
+			viewport: PHONE,
 			readme: "feature",
 			featured: true,
 		},
