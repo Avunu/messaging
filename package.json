@@ -1,6 +1,6 @@
 {
 	"name": "messaging",
-	"version": "16.2.0",
+	"version": "16.3.0",
 	"private": true,
 	"description": "Messaging app for Frappe with chat-like interface for Communications",
 	"license": "MIT",
