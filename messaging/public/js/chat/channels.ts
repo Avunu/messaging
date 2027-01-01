@@ -3,13 +3,13 @@
 
 /** The folders and channels the chat is divided into, and the channel an address belongs to. */
 
+import type { IconName } from "./icons.ts";
 import type { CommunicationMedium, RoomFolder } from "./types.ts";
 
 interface Entry<Id extends string> {
 	id: Id;
 	label: string;
-	/** A lucide icon of the desk's own sprite. */
-	icon: string;
+	icon: IconName;
 }
 
 export const FOLDERS: Entry<RoomFolder>[] = [
@@ -23,6 +23,12 @@ export const CHANNELS: Entry<CommunicationMedium>[] = [
 	{ id: "SMS", label: __("SMS"), icon: "message-square" },
 	{ id: "Phone", label: __("Phone"), icon: "phone" },
 ];
+
+/** A number of unread messages, as a badge has room for. */
+export const badge = (count = 0): string => (count > 99 ? "99+" : String(count));
+
+export const totalUnread = (counts: Partial<Record<CommunicationMedium, number>>): number =>
+	Object.values(counts).reduce((sum, count) => sum + count, 0);
 
 export const folderLabel = (id: RoomFolder): string => FOLDERS.find((one) => one.id === id)?.label ?? id;
 export const channelLabel = (id: CommunicationMedium): string =>

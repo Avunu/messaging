@@ -8,6 +8,7 @@
  * things.
  */
 
+import type { IconName } from "./icons.ts";
 import type { Message, Room, RoomFolder } from "./types.ts";
 
 export type RoomActionId =
@@ -20,13 +21,19 @@ export type RoomActionId =
 	| "unmarkSpam"
 	| "delete";
 
-export type MessageActionId = "reply" | "copy" | "viewDetails" | "openCommunication" | "delete";
+export type MessageActionId =
+	| "retry"
+	| "discard"
+	| "reply"
+	| "copy"
+	| "viewDetails"
+	| "openCommunication"
+	| "delete";
 
 export interface MenuItem<Id extends string = string> {
 	id: Id;
 	label: string;
-	/** A lucide icon of the desk's own sprite. */
-	menuIcon: string;
+	menuIcon: IconName;
 	/** Set apart and drawn in red. */
 	danger?: boolean;
 }
@@ -43,6 +50,16 @@ export interface ChatPermissions {
 	write: boolean;
 	delete: boolean;
 	createContact: boolean;
+}
+
+/** The actions of a message that has not left the device. */
+function queuedActions(message: Message): MenuItem<MessageActionId>[] {
+	const items: MenuItem<MessageActionId>[] = [
+		{ id: "retry", label: __("Send Now"), menuIcon: "rotate-cw" },
+		{ id: "discard", label: __("Discard Message"), menuIcon: "trash-2", danger: true },
+	];
+	if (message.content) items.splice(1, 0, { id: "copy", label: __("Copy Text"), menuIcon: "copy" });
+	return items;
 }
 
 export function roomActions(folder: RoomFolder, can: ChatPermissions, room: Room): MenuItem<RoomActionId>[] {
@@ -76,16 +93,20 @@ export function roomActions(folder: RoomFolder, can: ChatPermissions, room: Room
 	return items;
 }
 
-export function messageActions(can: ChatPermissions, message: Message): MenuItem<MessageActionId>[] {
+/** @param canPreview Whether the page can show a document beside the chat. */
+export function messageActions(
+	can: ChatPermissions,
+	message: Message,
+	canPreview: boolean,
+): MenuItem<MessageActionId>[] {
+	if (message.queued) return queuedActions(message);
 	const items: MenuItem<MessageActionId>[] = [];
 	if (can.create) items.push({ id: "reply", label: __("Reply"), menuIcon: "reply" });
 	if (message.content) {
 		items.push({ id: "copy", label: __("Copy Text"), menuIcon: "copy" });
 	}
-	items.push(
-		{ id: "viewDetails", label: __("View Details"), menuIcon: "info" },
-		{ id: "openCommunication", label: __("Open Communication"), menuIcon: "external-link" },
-	);
+	if (canPreview) items.push({ id: "viewDetails", label: __("View Details"), menuIcon: "info" });
+	items.push({ id: "openCommunication", label: __("Open Communication"), menuIcon: "external-link" });
 	if (can.delete) {
 		items.push({ id: "delete", label: __("Delete Message"), menuIcon: "trash-2", danger: true });
 	}

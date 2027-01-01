@@ -50,6 +50,7 @@ export function toChat(room: Room): ChatModel {
 }
 
 function status(message: Message): MessageStatus {
+	if (message.queued) return message.queued === "failed" ? "failed" : "sending";
 	if (message.failure) return "failed";
 	return message.distributed ? "delivered" : "sent";
 }

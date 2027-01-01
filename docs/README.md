@@ -24,6 +24,7 @@ The messaging app includes a modern chat-like interface for viewing and respondi
 - Contact integration
 - File attachments
 - Search and filtering
+- An app for phones at `/messaging`, with push notifications and offline use
 
 See [docs/chat.md](docs/chat.md) for detailed documentation.
 

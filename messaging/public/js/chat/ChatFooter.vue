@@ -24,6 +24,7 @@
 				@keydown.enter.prevent="focusEditor"
 			/>
 			<button
+				v-if="canPopOut"
 				type="button"
 				class="footer-action-btn"
 				:disabled="uploading"
@@ -117,7 +118,8 @@
 import { defineComponent, ref, computed, watch, nextTick, type PropType } from "vue";
 import { Editor, EditorContent, Link, Placeholder, StarterKit } from "frappe-ui/editor";
 import { plainText } from "./adapter";
-import { uploadFile } from "./upload";
+import { host } from "./host";
+import { icon } from "./icons";
 import type { MessageFile, PopOutEvent, ReplyMessage, SendMessageEvent } from "./types";
 
 interface FileWithPreview {
@@ -129,6 +131,9 @@ interface FileWithPreview {
 	/** Set once it is uploaded, so that sending again does not upload it again. */
 	uploaded?: MessageFile;
 }
+
+/** A screen without a keyboard of its own: focusing the box would open one over the messages. */
+const TOUCH = window.matchMedia("(pointer: coarse)");
 
 export default defineComponent({
 	name: "ChatFooter",
@@ -187,7 +192,8 @@ export default defineComponent({
 		const subject = ref("");
 		/** Whether the subject is the user's own, which a new message in the thread leaves alone. */
 		const subjectEdited = ref(false);
-		const popOutIcon = frappe.utils.icon("maximize-2", "sm");
+		const canPopOut = Boolean(host().openEmailDialog);
+		const popOutIcon = icon("maximize-2");
 
 		// Bold, italic, lists, quotes and links: no headings (not useful in chat). frappe-ui's
 		// StarterKit has no code blocks, and its editor shows no toolbar unless asked to.
@@ -212,7 +218,9 @@ export default defineComponent({
 		}
 
 		function handleKeydown(e: KeyboardEvent): void {
-			// Enter without Shift sends the message
+			// Enter without Shift sends the message. A touch keyboard has no Shift+Enter, so there it
+			// starts a new line, and the button sends.
+			if (TOUCH.matches) return;
 			if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
 				// Don't intercept if an autocomplete/suggestion popup is open
 				// (TipTap slash commands, mentions, etc.)
@@ -268,12 +276,12 @@ export default defineComponent({
 				// One after the other: frappe would write two files of the same name into one.
 				for (const file of files.value) {
 					// oxlint-disable-next-line no-await-in-loop
-					file.uploaded ??= await uploadFile(file.file);
+					file.uploaded ??= await host().takeFile(file.file);
 				}
 				return true;
 			} catch (error) {
 				console.error("Failed to upload files:", error);
-				frappe.show_alert({ message: (error as Error).message, indicator: "red" });
+				host().notify((error as Error).message, "error");
 				return false;
 			} finally {
 				uploading.value = false;
@@ -367,6 +375,7 @@ export default defineComponent({
 		watch(
 			() => props.roomId,
 			() => {
+				if (TOUCH.matches) return;
 				nextTick(() => {
 					editorRef.value?.editor?.commands.focus();
 				});
@@ -395,6 +404,7 @@ export default defineComponent({
 			uploading,
 			subject,
 			subjectEdited,
+			canPopOut,
 			popOutIcon,
 			popOut,
 			focusEditor,

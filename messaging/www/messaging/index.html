@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="{{ lang or 'en' }}">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+		/>
+		<meta name="robots" content="noindex" />
+		<meta name="theme-color" content="#ffffff" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-title" content="Messaging" />
+		<title>{{ title }}</title>
+		<link rel="manifest" href="/assets/messaging/messaging.webmanifest" />
+		<link rel="icon" type="image/svg+xml" href="/assets/messaging/images/messaging-logo.svg" />
+		<link rel="apple-touch-icon" href="/assets/messaging/images/app-icon-180.png" />
+		{{ include_style('messaging-portal.bundle.css') }}
+	</head>
+
+	<body>
+		{% if forbidden %}
+		<main class="portal-refused">
+			<h1>{{ title }}</h1>
+			<p>{{ message }}</p>
+			<p>{{ _("You are signed in as {0}.").format(signed_in_as | e) }}</p>
+			<p><a href="/logout">{{ _("Sign out") }}</a></p>
+		</main>
+		{% else %}
+		<div id="app"></div>
+		<script>
+			window.messaging_boot = {{ boot | tojson }};
+		</script>
+		{{ include_script('messaging-portal.bundle.js') }} {% endif %}
+	</body>
+</html>

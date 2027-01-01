@@ -47,7 +47,7 @@ cooldown-exclude-actions = ["Avunu/site-docs"]
 
 [[tool.frappe-nix.typescript.spa]]
 root = "."
-include = ["messaging/public/js/chat/**"]
+include = ["messaging/public/js/chat/**", "messaging/public/js/portal/**"]
 tsconfig = "tsconfig.json"
 check = "node scripts/vue-tsc.cjs --noEmit -p tsconfig.json"
 
@@ -55,13 +55,13 @@ check = "node scripts/vue-tsc.cjs --noEmit -p tsconfig.json"
 # bundle in import order. Exempt exactly the module that imports a stylesheet from
 # import/no-unassigned-import.
 [[tool.frappe-nix.js.oxlint.overrides]]
-files = ["messaging/public/js/chat/bundle.ts"]
+files = ["messaging/public/js/chat/bundle.ts", "messaging/public/js/portal/main.ts"]
 rules = { "import/no-unassigned-import" = "off" }
 
-# A false positive: the service worker calls Client.postMessage(), which has no targetOrigin
-# argument (that is Window.postMessage()).
+# False positives: neither a service worker's Client.postMessage(), nor a ServiceWorker's nor a
+# BroadcastChannel's, has a targetOrigin argument (that is Window.postMessage()).
 [[tool.frappe-nix.js.oxlint.overrides]]
-files = ["messaging/public/js/chat/sw-messaging.js"]
+files = ["messaging/public/js/portal/**"]
 rules = { "unicorn/require-post-message-target-origin" = "off" }
 
 # These dependencies are only installed when developer mode is enabled

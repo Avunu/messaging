@@ -9,7 +9,8 @@
   "endpoint",
   "subscription_json",
   "p256dh_key",
-  "auth_key"
+  "auth_key",
+  "opens_in"
  ],
  "fields": [
   {
@@ -45,11 +46,20 @@
    "fieldtype": "Data",
    "hidden": 1,
    "label": "Auth Key"
+  },
+  {
+   "default": "Desk",
+   "description": "Where a click on a notification opens the conversation: the desk, or the app at /messaging",
+   "fieldname": "opens_in",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Opens In",
+   "options": "Desk\nApp"
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2025-02-11 00:00:00.000000",
+ "modified": "2026-12-31 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Messaging",
  "name": "Push Subscription",

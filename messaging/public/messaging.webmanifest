@@ -1,0 +1,22 @@
+{
+	"id": "/messaging",
+	"name": "Messaging",
+	"short_name": "Messaging",
+	"description": "Email and SMS conversations",
+	"start_url": "/messaging",
+	"scope": "/messaging",
+	"display": "standalone",
+	"background_color": "#ffffff",
+	"theme_color": "#ffffff",
+	"icons": [
+		{ "src": "/assets/messaging/images/app-icon-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "/assets/messaging/images/app-icon-512.png", "sizes": "512x512", "type": "image/png" },
+		{
+			"src": "/assets/messaging/images/app-icon-maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	],
+	"shortcuts": [{ "name": "New Message", "url": "/messaging#compose" }]
+}

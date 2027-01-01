@@ -5,7 +5,17 @@
 <template>
 	<div class="chat-list-header">
 		<div class="chat-list-bar">
-			<h3 class="chat-list-title">{{ title }}</h3>
+			<button
+				v-if="folderMenu"
+				type="button"
+				class="chat-list-title chat-list-folder"
+				aria-haspopup="menu"
+				@click="openFolders"
+			>
+				{{ title }}
+				<span v-html="icon('chevron-down')" />
+			</button>
+			<h3 v-else class="chat-list-title">{{ title }}</h3>
 			<button
 				type="button"
 				class="chat-list-button"
@@ -51,18 +61,29 @@
 
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef } from "vue";
+import type { MenuPlace } from "./actions";
+import { icon } from "./icons";
 
-// Globals of the desk, which a template does not see by itself.
-const { __, frappe } = window;
+// A global of the page, which a template does not see by itself.
+const { __ } = window;
 
-defineProps<{ title: string; canCompose: boolean }>();
-defineEmits<{ compose: [] }>();
+defineProps<{
+	title: string;
+	canCompose: boolean;
+	/** Whether the title opens the folders, where no rail shows them. */
+	folderMenu: boolean;
+}>();
+const emit = defineEmits<{ compose: []; folders: [at: MenuPlace] }>();
 const search = defineModel<string>("search", { required: true });
 const unreadOnly = defineModel<boolean>("unreadOnly", { required: true });
 
 const input = useTemplateRef<HTMLInputElement>("input");
 const searching = ref(Boolean(search.value));
-const icon = (name: string): string => frappe.utils.icon(name, "sm");
+
+function openFolders(event: MouseEvent): void {
+	const { left, bottom } = (event.currentTarget as HTMLElement).getBoundingClientRect();
+	emit("folders", { x: left, y: bottom + 4 });
+}
 
 /** Closing the search clears it, so the list never hides conversations without saying why. */
 async function toggleSearch(): Promise<void> {
@@ -98,6 +119,17 @@ async function toggleSearch(): Promise<void> {
 	font-weight: var(--weight-semibold);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.chat-list-folder {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	text-align: start;
+	cursor: pointer;
 }
 
 .chat-list-button {

@@ -62,10 +62,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { searchRecipients } from "./api";
 import { channelLabel, typedRecipient } from "./channels";
+import { icon } from "./icons";
 import type { Recipient } from "./types";
 
-// Globals of the desk, which a template does not see by itself.
-const { __, frappe } = window;
+// A global of the page, which a template does not see by itself.
+const { __ } = window;
 
 const emit = defineEmits<{ open: [roomId: string]; close: [] }>();
 
@@ -76,7 +77,6 @@ const text = ref("");
 const found = ref<Recipient[]>([]);
 const searching = ref(false);
 const active = ref(0);
-const icon = (name: string): string => frappe.utils.icon(name, "sm");
 
 interface Option {
 	roomId: string;

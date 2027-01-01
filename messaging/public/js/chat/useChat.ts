@@ -13,14 +13,20 @@ import {
 	getRooms,
 	getUnreadCounts,
 	markMessagesSeen,
+	recallCurrentUser,
+	recallMessages,
+	recallRooms,
 	sendMessage,
 	type RoomEndpoint,
 } from "./api";
+import { host } from "./host";
 import type {
 	ActionResponse,
 	CommunicationMedium,
 	CurrentUser,
 	Message,
+	MessagesResponse,
+	NewCommunication,
 	Room,
 	RoomFolder,
 	SendMessageEvent,
@@ -34,7 +40,10 @@ export interface UseChatReturn {
 	currentUser: Ref<CurrentUser | null>;
 	rooms: Ref<Room[]>;
 	currentRoom: ComputedRef<Room | null>;
-	messages: Ref<Message[]>;
+	/** The open conversation's messages, then the ones that are still to be sent. */
+	messages: ComputedRef<Message[]>;
+	/** Whether the open conversation is on screen; the view keeps it up to date. */
+	conversationShown: Ref<boolean>;
 	loadingRooms: Ref<boolean>;
 	loadingMessages: Ref<boolean>;
 	roomsLoaded: Ref<boolean>;
@@ -53,20 +62,11 @@ export interface UseChatReturn {
 	refreshRoom: (roomId: string) => Promise<void>;
 	fetchOlderMessages: () => Promise<void>;
 	send: (event: SendMessageEvent) => Promise<boolean>;
-	markRead: (roomId: string) => Promise<void>;
+	markRead: (roomId: string, options?: { quiet?: boolean }) => Promise<void>;
 	markUnread: (roomId: string) => Promise<ActionResponse>;
 	/** Runs an action that takes the room out of the folder on screen. */
 	moveRoom: (endpoint: RoomEndpoint, roomId: string) => Promise<ActionResponse>;
 	removeMessage: (name: string) => Promise<ActionResponse>;
-}
-
-/** The new_communication payload notify_new_communication (api/chat/api.py) publishes. */
-interface NewCommunication {
-	phone_no?: string;
-	sender?: string;
-	recipients?: string;
-	communication_medium?: string;
-	sent_or_received?: string;
 }
 
 /** The room a new Communication belongs to, as room_identifier (api/chat/helpers.py) decides it. */
@@ -89,6 +89,9 @@ export function useChat(): UseChatReturn {
 	/** Kept apart from `rooms`, so a search that leaves the open conversation out does not close it. */
 	const openedRoom = ref<Room | null>(null);
 	const messages = ref<Message[]>([]);
+	const queued = ref<Message[]>([]);
+	/** Whether the open conversation is on screen: on a narrow one the list may be instead. */
+	const conversationShown = ref(true);
 	const loadingRooms = ref(false);
 	const loadingMessages = ref(false);
 	const roomsLoaded = ref(false);
@@ -106,25 +109,35 @@ export function useChat(): UseChatReturn {
 	let roomsRequest = 0;
 	let messagesRequest = 0;
 
+	const shownMessages = computed(() => [...messages.value, ...queued.value]);
+
 	const currentRoom = computed(() => {
 		const opened = openedRoom.value;
 		return rooms.value.find((room) => room.roomId === opened?.roomId) ?? opened;
 	});
 
-	const queryRooms = (page: number) =>
-		getRooms({
-			page,
-			limit: ROOMS_PER_PAGE,
-			search: search.value,
-			medium: medium.value,
-			folder: folder.value,
-			unread: unreadOnly.value,
-		});
+	const roomsQuery = (page: number) => ({
+		page,
+		limit: ROOMS_PER_PAGE,
+		search: search.value,
+		medium: medium.value,
+		folder: folder.value,
+		unread: unreadOnly.value,
+	});
+	const queryRooms = (page: number) => getRooms(roomsQuery(page));
 
 	/** Load the first page over again. The list stays on screen meanwhile, unless it is empty. */
 	async function reloadRooms(): Promise<void> {
 		const request = ++roomsRequest;
 		loadingRooms.value = rooms.value.length === 0;
+		if (loadingRooms.value) {
+			const kept = await recallRooms(roomsQuery(1));
+			if (request !== roomsRequest) return;
+			if (kept) {
+				rooms.value = kept.rooms;
+				loadingRooms.value = false;
+			}
+		}
 		try {
 			const response = await queryRooms(1);
 			if (request !== roomsRequest) return;
@@ -132,7 +145,7 @@ export function useChat(): UseChatReturn {
 			roomsLoaded.value = !response.hasMore;
 			roomsPage = 1;
 		} catch (error) {
-			// frappe.call has shown the server's message; stop the list from asking again.
+			// The host has shown why; stop the list from asking again.
 			roomsLoaded.value = true;
 			console.error("Failed to fetch rooms:", error);
 		} finally {
@@ -161,17 +174,35 @@ export function useChat(): UseChatReturn {
 	async function loadMessages(roomId: string, page: number): Promise<void> {
 		const request = ++messagesRequest;
 		loadingMessages.value = true;
-		try {
-			const response = await getMessages({ room_id: roomId, page, limit: MESSAGES_PER_PAGE });
+		const query = { room_id: roomId, page, limit: MESSAGES_PER_PAGE };
+		if (page === 1 && !messages.value.length) {
+			const kept = await recallMessages(query);
 			if (request !== messagesRequest) return;
-			messages.value = page === 1 ? response.messages : [...response.messages, ...messages.value];
-			messagesLoaded.value = !response.hasMore;
-			messagesPage = page;
+			if (kept) messages.value = kept.messages;
+		}
+		try {
+			const response = await getMessages(query);
+			if (request !== messagesRequest) return;
+			showPage(response, page);
 		} catch (error) {
 			console.error("Failed to fetch messages:", error);
 		} finally {
 			if (request === messagesRequest) loadingMessages.value = false;
 		}
+	}
+
+	/** The newest page takes its part of what is shown; the older pages above it stay. */
+	function showPage({ messages: loaded, hasMore }: MessagesResponse, page: number): void {
+		const fresh = new Set(loaded.map(({ _id }) => _id));
+		const others = messages.value.filter(({ _id }) => !fresh.has(_id));
+		if (page === 1) {
+			const overlap = messages.value.findIndex(({ _id }) => fresh.has(_id));
+			messages.value = [...(overlap > 0 ? messages.value.slice(0, overlap) : []), ...loaded];
+		} else {
+			messages.value = [...loaded, ...others];
+		}
+		if (page >= messagesPage) messagesLoaded.value = !hasMore;
+		messagesPage = Math.max(messagesPage, page);
 	}
 
 	/**
@@ -182,7 +213,7 @@ export function useChat(): UseChatReturn {
 		try {
 			return await getRoom(roomId);
 		} catch {
-			// api.ts has logged it, and frappe.call has shown why.
+			// api.ts has logged it, and the host has shown why.
 			return undefined;
 		}
 	}
@@ -192,11 +223,33 @@ export function useChat(): UseChatReturn {
 		if (!room) return;
 		// A typed number comes back in the form its conversation is kept under.
 		const { roomId } = room;
-		if (openedRoom.value?.roomId !== roomId) messages.value = [];
+		if (openedRoom.value?.roomId !== roomId) {
+			messages.value = [];
+			queued.value = [];
+		}
 		openedRoom.value = room;
 		messagesLoaded.value = false;
-		await loadMessages(roomId, 1);
-		if (room.unreadCount) await markRead(roomId);
+		messagesPage = 0;
+		await Promise.all([loadMessages(roomId, 1), refreshQueue()]);
+		if (room.unreadCount) await readIfShown();
+	}
+
+	/** Mark the open conversation read, if it is on screen: not behind the list, nor in another tab. */
+	async function readIfShown(): Promise<void> {
+		const room = currentRoom.value;
+		if (!room || !conversationShown.value || document.visibilityState === "hidden") return;
+		try {
+			await markRead(room.roomId, { quiet: true });
+		} catch {
+			// api.ts has logged it. Opening the conversation again tries again.
+		}
+	}
+
+	/** The messages of the open conversation that are still to be sent. */
+	async function refreshQueue(): Promise<void> {
+		const roomId = openedRoom.value?.roomId;
+		const waiting = (roomId && (await host().outbox?.waiting(roomId))) || [];
+		if (openedRoom.value?.roomId === roomId) queued.value = waiting;
 	}
 
 	async function refreshRoom(roomId: string): Promise<void> {
@@ -218,13 +271,14 @@ export function useChat(): UseChatReturn {
 	async function refreshUnreadCount(): Promise<void> {
 		try {
 			unreadCounts.value = await getUnreadCounts();
+			host().unreadChanged?.(unreadCounts.value);
 		} catch (error) {
 			console.error("Failed to get unread count:", error);
 		}
 	}
 
-	async function markRead(roomId: string): Promise<void> {
-		await markMessagesSeen(roomId);
+	async function markRead(roomId: string, options?: { quiet?: boolean }): Promise<void> {
+		await markMessagesSeen(roomId, options);
 		patchRoom(roomId, { unreadCount: 0 });
 		await refreshUnreadCount();
 	}
@@ -264,6 +318,17 @@ export function useChat(): UseChatReturn {
 
 	/** Whether the message was stored. When it was not, the user has been told why. */
 	async function send(event: SendMessageEvent): Promise<boolean> {
+		const { outbox } = host();
+		if (outbox) {
+			try {
+				await outbox.add(event);
+				return true;
+			} catch (error) {
+				console.error("Failed to keep message:", error);
+				host().notify(__("This device could not keep the message"), "error");
+				return false;
+			}
+		}
 		try {
 			const response = await sendMessage({
 				room_id: event.roomId,
@@ -273,16 +338,13 @@ export function useChat(): UseChatReturn {
 				subject: event.subject,
 			});
 			if (!response.success || !response.message) {
-				frappe.show_alert({
-					message: response.error || __("Failed to send message"),
-					indicator: "red",
-				});
+				host().notify(response.error || __("Failed to send message"), "error");
 				return false;
 			}
 			if (openedRoom.value?.roomId === event.roomId) addMessage(response.message);
 		} catch (error) {
 			console.error("Failed to send message:", error);
-			frappe.show_alert({ message: __("Failed to send message"), indicator: "red" });
+			host().notify(__("Failed to send message"), "error");
 			return false;
 		}
 		await refreshList();
@@ -311,21 +373,49 @@ export function useChat(): UseChatReturn {
 		const roomId = roomIdOf(comm);
 		if (openedRoom.value?.roomId !== roomId) return;
 		await loadMessages(roomId, 1);
-		if (comm.sent_or_received === "Received") await markRead(roomId);
+		if (comm.sent_or_received === "Received") await readIfShown();
 	}
 
-	async function initialize(): Promise<void> {
+	async function onResumed(): Promise<void> {
+		// Without a user the chat never started: it was opened offline with nothing kept.
+		if (!currentUser.value) {
+			await load();
+			return;
+		}
+		const roomId = openedRoom.value?.roomId;
+		await Promise.all([refreshList(), refreshUnreadCount(), roomId && loadMessages(roomId, 1)]);
+		if (currentRoom.value?.unreadCount) await readIfShown();
+	}
+
+	async function onQueueChanged(sent?: { roomId: string; message: Message }): Promise<void> {
+		// First the message it became, so that it does not vanish in between.
+		if (sent && openedRoom.value?.roomId === sent.roomId) addMessage(sent.message);
+		await refreshQueue();
+		if (sent) await refreshList();
+	}
+
+	async function load(): Promise<void> {
 		try {
-			currentUser.value = await getCurrentUser();
+			const asked = getCurrentUser();
+			// What the device kept starts the chat at once; the answer corrects it.
+			currentUser.value ??= (await recallCurrentUser()) ?? null;
+			if (currentUser.value) asked.then((user) => (currentUser.value = user)).catch(() => {});
+			else currentUser.value = await asked;
 			await Promise.all([reloadRooms(), refreshUnreadCount()]);
 		} catch (error) {
 			console.error("Chat initialization failed:", error);
-			return;
 		}
-		// new_communication is published to the Communication doctype room, which frappe lets
-		// a socket join only when its user can read Communication.
-		frappe.realtime.doctype_subscribe("Communication");
-		frappe.realtime.on("new_communication", onNewCommunication);
+	}
+
+	let stopListening: (() => void) | undefined;
+
+	async function initialize(): Promise<void> {
+		stopListening = host().listen({
+			newCommunication: onNewCommunication,
+			resumed: onResumed,
+			queueChanged: onQueueChanged,
+		});
+		await load();
 	}
 
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -338,16 +428,21 @@ export function useChat(): UseChatReturn {
 		reloadRooms();
 	});
 
+	watch(conversationShown, (shown) => {
+		if (shown && currentRoom.value?.unreadCount) readIfShown();
+	});
+
 	onBeforeUnmount(() => {
 		clearTimeout(searchTimer);
-		frappe.realtime.off("new_communication", onNewCommunication);
+		stopListening?.();
 	});
 
 	return {
 		currentUser,
 		rooms,
 		currentRoom,
-		messages,
+		messages: shownMessages,
+		conversationShown,
 		loadingRooms,
 		loadingMessages,
 		roomsLoaded,

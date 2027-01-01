@@ -34,6 +34,8 @@ export interface MessageFile {
 	size?: number;
 	/** The File's name, of one just uploaded. */
 	docname?: string;
+	/** The file itself, of one that is uploaded when its message is sent. */
+	blob?: File;
 }
 
 export interface LastMessage {
@@ -99,6 +101,10 @@ export interface Message {
 	subject?: string | null;
 	referenceDoctype?: string | null;
 	referenceName?: string | null;
+	/** Of a message that is only on this device so far: still to be sent, or refused. */
+	queued?: "waiting" | "failed";
+	/** Why the server refused it. */
+	error?: string;
 }
 
 export interface CurrentUser {
@@ -150,6 +156,25 @@ export interface SendMessageEvent {
 	replyMessage?: ReplyMessage;
 	/** Of an e-mail; the server makes one when it is empty. */
 	subject?: string;
+}
+
+/** The new_communication payload notify_new_communication (api/chat/api.py) publishes. */
+export interface NewCommunication {
+	phone_no?: string;
+	sender?: string;
+	recipients?: string;
+	communication_medium?: string;
+	sent_or_received?: string;
+}
+
+/** An e-mail to go on writing in the desk's dialog. */
+export interface EmailDraft {
+	recipients: string;
+	subject: string;
+	content: string;
+	files: MessageFile[];
+	/** The Communication it answers. */
+	answers?: string;
 }
 
 /** What the reply box hands over when its e-mail moves to the desk's dialog. */

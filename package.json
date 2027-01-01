@@ -7,7 +7,7 @@
 	"author": "Avunu LLC",
 	"type": "module",
 	"scripts": {
-		"build": "vite build && node scripts/build-islands.mjs && node scripts/vite-register.mjs",
+		"build": "vite build && vite build --mode portal && vite build --mode worker && node scripts/build-islands.mjs && node scripts/vite-register.mjs",
 		"watch": "vite build --watch",
 		"dev": "vite build --watch",
 		"postinstall": "echo 'Run pnpm run build to compile assets'",
@@ -24,6 +24,7 @@
 	"dependencies": {
 		"@advanced-chat/components": "3.0.0-rc.3",
 		"frappe-ui": "^1.3.0",
+		"socket.io-client": "^4.8.3",
 		"vue": "^3.5.48"
 	},
 	"devDependencies": {
