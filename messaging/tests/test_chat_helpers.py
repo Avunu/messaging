@@ -81,6 +81,22 @@ class TestFormatting(IntegrationTestCase):
 		self.assertEqual(formatting.plain_text_to_html("a\nb"), "a<br>\nb")
 		self.assertEqual(formatting.plain_text_to_html(""), "")
 
+	def test_an_email_quotes_what_it_answers_in_nested_blocks(self) -> None:
+		html = formatting.build_email_html(
+			"<p>Fine &amp; good</p>",
+			"--\nJo <jo@example.com>",
+			("yes\n> 1 < 2\n> > old", "Kim & Co", "May 1"),
+		)
+		self.assertIn("<div><p>Fine &amp; good</p></div>", html)
+		self.assertIn("--<br>\nJo &lt;jo@example.com&gt;", html)
+		self.assertIn('class="gmail_attr">On May 1, Kim &amp; Co wrote:', html)
+		self.assertEqual(html.count("<blockquote"), 3)
+		self.assertEqual(html.count("</blockquote>"), 3)
+		self.assertNotIn("&gt; ", html.split("gmail_attr")[1])
+
+		plain = formatting.build_email_html("1 < 2\nok", "", None)
+		self.assertEqual(plain, "<div>1 &lt; 2<br>\nok</div>")
+
 	def test_sms_text_turns_the_reply_box_html_into_plain_text(self) -> None:
 		self.assertEqual(
 			formatting.sms_text("<p>On our way &amp; parking</p><p>See you <strong>soon</strong></p><p></p>"),

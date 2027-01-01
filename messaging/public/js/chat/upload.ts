@@ -5,7 +5,7 @@ import type { MessageFile } from "./types";
 
 /** What frappe's upload_file answers: the File, or on an error the messages it would show. */
 interface UploadResponse {
-	message?: { file_name: string; file_url: string; file_size: number };
+	message?: { name: string; file_name: string; file_url: string; file_size: number };
 	/** A JSON list of messages, each itself JSON. */
 	_server_messages?: string;
 }
@@ -43,5 +43,6 @@ export async function uploadFile(file: File): Promise<MessageFile> {
 		extension: file.name.split(".").pop() ?? "",
 		url: result.message.file_url,
 		size: file.size,
+		docname: result.message.name,
 	};
 }

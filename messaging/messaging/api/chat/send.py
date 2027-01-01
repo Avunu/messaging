@@ -7,6 +7,7 @@ Functions for sending messages and updating message status.
 """
 
 import json
+import re
 from datetime import datetime
 from typing import Any, Literal, cast
 
@@ -24,10 +25,10 @@ from messaging.messaging.api.chat.attachments import (
 	sms_files_error,
 )
 from messaging.messaging.api.chat.formatting import (
+	build_email_html,
 	build_quoted_reply,
 	html_to_plain_text,
 	message_text,
-	plain_text_to_html,
 	sms_text,
 )
 from messaging.messaging.api.chat.helpers import (
@@ -173,6 +174,7 @@ def _send_email(
 		email_content = f"{email_content}\n\n{email_signature}"
 
 	# Add quoted reply if this is a reply
+	reply: tuple[str, str, str] | None = None
 	if reply_content_for_quote and reply_sender_for_quote:
 		reply_date_str = ""
 		if reply_date_for_quote:
@@ -185,6 +187,7 @@ def _send_email(
 				except Exception:
 					reply_date_str = str(reply_date_for_quote)
 
+		reply = (reply_content_for_quote, reply_sender_for_quote, reply_date_str)
 		# Build quoted reply and append to content (after signature)
 		quoted_reply = build_quoted_reply("", reply_content_for_quote, reply_sender_for_quote, reply_date_str)
 		# Remove the empty content prefix from build_quoted_reply
@@ -192,7 +195,7 @@ def _send_email(
 		email_content = f"{email_content}\n\n{quoted_reply}"
 
 	new_message_id = get_message_id().strip("<>")
-	html_content = plain_text_to_html(email_content)
+	html_content = build_email_html(content, email_signature, reply)
 
 	comm_doc = frappe.get_doc(
 		{
@@ -239,6 +242,11 @@ def _send_email(
 	return comm_doc
 
 
+def _base_subject(subject: str) -> str:
+	"""A subject without its reply and forward prefixes, to tell whether two are of one thread."""
+	return re.sub(r"^(\s*(re|fwd?)\s*:)+", "", subject, flags=re.IGNORECASE).strip().lower()
+
+
 def send_message(
 	room_id: str,
 	content: str,
@@ -256,7 +264,8 @@ def send_message(
 		content: Message content
 		files: The files to send, each a dict with the `url` upload_file gave it (JSON string or list)
 		reply_message_id: Communication name of message being replied to
-		subject: Email subject (optional, auto-generated if empty)
+		subject: Email subject (optional, auto-generated if empty). One that is not the thread's
+			own sends the e-mail as a new thread, unless it answers a given message
 
 	Returns:
 		SendMessageResponse with the created message or error
@@ -279,6 +288,9 @@ def send_message(
 	if not medium or not identifier:
 		return {"success": False, "message": None, "error": _("Invalid room ID")}
 
+	if medium == "Phone":
+		return {"success": False, "message": None, "error": _("A phone call cannot be answered here")}
+
 	try:
 		attached = resolve_files(files if isinstance(files, list) else [])
 	except frappe.PermissionError as e:
@@ -297,6 +309,7 @@ def send_message(
 		latest_received_name: str | None = None
 
 		# Get reply context
+		is_reply = bool(reply_message_id)
 		if reply_message_id:
 			reply_comm = (
 				frappe.qb.from_(Communication)
@@ -370,6 +383,17 @@ def send_message(
 				reply_date_for_quote = latest_in_thread[0].get("communication_date")
 				if latest_in_thread[0].get("sent_or_received") == "Received":
 					latest_received_name = latest_in_thread[0].get("name")
+
+		# A new subject starts a new e-mail thread: nothing to quote or to answer.
+		new_thread = (
+			medium == "Email"
+			and not is_reply
+			and bool(subject and original_subject)
+			and _base_subject(subject) != _base_subject(original_subject or "")
+		)
+		if new_thread:
+			reply_message_id = ""
+			reply_content_for_quote = None
 
 		# Auto-generate subject
 		if not subject:

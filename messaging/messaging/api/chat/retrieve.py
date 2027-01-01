@@ -6,14 +6,16 @@ Data retrieval functions for the Chat API.
 Functions for fetching rooms, messages, and user information.
 """
 
+import re
 from datetime import datetime
+from email.utils import parseaddr
 from typing import Any, Literal, cast
 
 import frappe
 from frappe import _
 from frappe.query_builder import DocType, Order
 from frappe.query_builder.functions import Count
-from frappe.utils import cint
+from frappe.utils import cint, validate_email_address
 
 from messaging.messaging.api.chat.attachments import message_files
 from messaging.messaging.api.chat.formatting import message_text
@@ -30,11 +32,16 @@ from messaging.messaging.api.chat.types import (
 	CurrentUser,
 	Message,
 	MessagesResponse,
+	Recipient,
 	ReplyMessage,
 	Room,
 	RoomFolder,
 	RoomsResponse,
 )
+from messaging.messaging.custom.contact import convert_to_e164
+
+# The mediums whose rooms are with a number and not an e-mail address.
+PHONE_MEDIUMS = ("SMS", "Phone")
 
 
 def get_current_user() -> CurrentUser:
@@ -70,34 +77,10 @@ def get_current_user() -> CurrentUser:
 	}
 
 
-def get_rooms(
-	page: int = 1,
-	limit: int = 20,
-	search: str = "",
-	medium: str = "All",
-	folder: RoomFolder = "All",
-) -> RoomsResponse:
-	"""
-	Get list of chat rooms (conversation threads).
-
-	Args:
-		page: Page number for pagination (1-indexed)
-		limit: Number of rooms per page
-		search: Search query for filtering rooms
-		medium: Filter by communication medium (Email, SMS, All)
-		folder: "Inbox" leaves out archived and spam rooms, "Archived" and "Spam" list only those
-
-	Returns:
-		RoomsResponse with list of rooms and pagination info
-	"""
-	page = cint(page) or 1
-	limit = cint(limit) or 20
-	offset = (page - 1) * limit
-	current_user_id = frappe.session.user
-
+def _room_communications() -> Any:
+	"""The query for what a room is built from, newest first."""
 	Communication = DocType("Communication")
-
-	base_query = (
+	return (
 		frappe.qb.from_(Communication)
 		.select(
 			Communication.name,
@@ -121,6 +104,94 @@ def get_rooms(
 		.where(Communication.communication_type == "Communication")
 		.orderby(Communication.communication_date, order=Order.desc)
 	)
+
+
+def _group_into_rooms(comms: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+	"""
+	Group Communications into rooms by external party identifier.
+
+	Args:
+		comms: Rows of _room_communications, newest first
+
+	Returns:
+		What build_room_from_thread takes for each room, by room ID
+	"""
+	room_map: dict[str, dict[str, Any]] = {}
+
+	for comm in comms:
+		medium_type = comm.get("communication_medium", "Email")
+
+		identifier = room_identifier(comm)
+		received_email = medium_type not in ("SMS", "Phone") and comm.get("sent_or_received") == "Received"
+		external_name = comm.get("sender_full_name") if received_email else None
+
+		room_id = f"{medium_type}:{identifier}"
+
+		if room_id not in room_map:
+			room_map[room_id] = {
+				**comm,
+				"unread_count": 0,
+				"_external_identifier": identifier,
+				"_external_name": external_name,
+				"_has_unreplied": False,
+				"_last_received_status": None,
+				# The newest message decides, so a conversation returns to the inbox when a new
+				# one arrives.
+				"_folder": "Archived" if comm.get("status") == "Closed" else "Inbox",
+			}
+
+		# Spam is about the sender, so one marked message is enough.
+		if comm.get("email_status") == "Spam":
+			room_map[room_id]["_folder"] = "Spam"
+
+		# Track unreplied status - a room is "open" if the last received message
+		# is not Replied or Closed
+		if comm.get("sent_or_received") == "Received":
+			status = comm.get("status") or ""
+			if not room_map[room_id].get("_last_received_status"):
+				room_map[room_id]["_last_received_status"] = status
+				if status not in ("Replied", "Closed"):
+					room_map[room_id]["_has_unreplied"] = True
+
+		if external_name and not room_map[room_id].get("_external_name"):
+			room_map[room_id]["_external_name"] = external_name
+
+		if comm.get("sent_or_received") == "Received" and not comm.get("seen"):
+			room_map[room_id]["unread_count"] = room_map[room_id].get("unread_count", 0) + 1
+
+	return room_map
+
+
+def get_rooms(
+	page: int = 1,
+	limit: int = 20,
+	search: str = "",
+	medium: str = "All",
+	folder: RoomFolder = "All",
+	unread: bool = False,
+) -> RoomsResponse:
+	"""
+	Get list of chat rooms (conversation threads).
+
+	Args:
+		page: Page number for pagination (1-indexed)
+		limit: Number of rooms per page
+		search: Search query for filtering rooms
+		medium: Filter by communication medium (Email, SMS, All)
+		folder: "Inbox" leaves out archived and spam rooms, "Archived" and "Spam" list only those
+		unread: Only the rooms with unread messages
+
+	Returns:
+		RoomsResponse with list of rooms and pagination info
+	"""
+	page = cint(page) or 1
+	limit = cint(limit) or 20
+	offset = (page - 1) * limit
+	current_user_id = frappe.session.user
+
+	Communication = DocType("Communication")
+
+	base_query = _room_communications()
 
 	if medium and medium != "All":
 		base_query = base_query.where(Communication.communication_medium == medium)
@@ -180,54 +251,12 @@ def get_rooms(
 
 				base_query = base_query.where(token_conditions)
 
-	all_comms = base_query.run(as_dict=True)
-
-	# Group into rooms by external party identifier
-	room_map: dict[str, dict[str, Any]] = {}
-
-	for comm in all_comms:
-		medium_type = comm.get("communication_medium", "Email")
-
-		identifier = room_identifier(comm)
-		received_email = medium_type not in ("SMS", "Phone") and comm.get("sent_or_received") == "Received"
-		external_name = comm.get("sender_full_name") if received_email else None
-
-		room_id = f"{medium_type}:{identifier}"
-
-		if room_id not in room_map:
-			room_map[room_id] = {
-				**comm,
-				"unread_count": 0,
-				"_external_identifier": identifier,
-				"_external_name": external_name,
-				"_has_unreplied": False,
-				"_last_received_status": None,
-				# The newest message decides, so a conversation returns to the inbox when a new
-				# one arrives.
-				"_folder": "Archived" if comm.get("status") == "Closed" else "Inbox",
-			}
-
-		# Spam is about the sender, so one marked message is enough.
-		if comm.get("email_status") == "Spam":
-			room_map[room_id]["_folder"] = "Spam"
-
-		# Track unreplied status - a room is "open" if the last received message
-		# is not Replied or Closed
-		if comm.get("sent_or_received") == "Received":
-			status = comm.get("status") or ""
-			if not room_map[room_id].get("_last_received_status"):
-				room_map[room_id]["_last_received_status"] = status
-				if status not in ("Replied", "Closed"):
-					room_map[room_id]["_has_unreplied"] = True
-
-		if external_name and not room_map[room_id].get("_external_name"):
-			room_map[room_id]["_external_name"] = external_name
-
-		if comm.get("sent_or_received") == "Received" and not comm.get("seen"):
-			room_map[room_id]["unread_count"] = room_map[room_id].get("unread_count", 0) + 1
+	room_map = _group_into_rooms(base_query.run(as_dict=True))
 
 	if folder != "All":
 		room_map = {room_id: room for room_id, room in room_map.items() if room["_folder"] == folder}
+	if unread:
+		room_map = {room_id: room for room_id, room in room_map.items() if room["unread_count"]}
 
 	user_id_str = str(current_user_id or "")
 	all_rooms = [build_room_from_thread(thread, user_id_str) for thread in room_map.values()]
@@ -253,6 +282,155 @@ def get_rooms(
 		"page": page,
 		"hasMore": offset + limit < total,
 	}
+
+
+def _find_room(medium: str, identifier: str) -> dict[str, Any] | None:
+	"""The thread with an address or number, as _group_into_rooms builds it, or None."""
+	Communication = DocType("Communication")
+	query = _room_communications().where(Communication.communication_medium == medium)
+	if medium in PHONE_MEDIUMS:
+		query = query.where(Communication.phone_no == identifier)
+	else:
+		# The LIKE only narrows the rows: it also matches a longer address that contains this one.
+		query = query.where(
+			(Communication.sender == identifier) | (Communication.recipients.like(f"%{identifier}%"))
+		)
+	rooms = list(_group_into_rooms(query.run(as_dict=True)).values())
+
+	wanted = identifier.lower()
+	for room in rooms:
+		if room["_external_identifier"].lower() == wanted:
+			return room
+	# A recipient can be kept with a name: `Dana <dana@example.com>`.
+	for room in rooms:
+		if parseaddr(room["_external_identifier"])[1].lower() == wanted:
+			return room
+	return None
+
+
+def _valid_identifier(medium: str, identifier: str) -> str:
+	"""An address or number a first message can go to, a number in E.164. Throws for any other."""
+	if medium not in PHONE_MEDIUMS:
+		address = validate_email_address(identifier)
+		# It takes a comma-separated list too, and a room is with one address.
+		if not address or "," in address:
+			frappe.throw(_("{0} is not an e-mail address").format(frappe.bold(identifier)))
+		return address
+
+	country = frappe.db.get_single_value("System Settings", "country")
+	code = str(frappe.db.get_value("Country", country, "code") or "").upper() if country else ""
+	number = convert_to_e164(identifier, code)
+	if not number:
+		frappe.throw(_("{0} is not a valid phone number").format(frappe.bold(identifier)))
+	return cast(str, number)
+
+
+def get_room(room_id: str) -> Room:
+	"""
+	Get the room with one address or number, whichever folder it is in.
+
+	A room with no messages yet comes without a last message: nothing is stored until one is sent.
+
+	Args:
+		room_id: The room identifier (format: medium:identifier)
+
+	Returns:
+		The Room, whose ID is the existing thread's when there is one
+	"""
+	parts = parse_room_id(room_id)
+	medium = parts["medium"]
+	identifier = (parts["identifier"] or "").strip()
+	if medium not in ("Email", "SMS", "Phone", "Chat", "Other") or not identifier:
+		frappe.throw(_("Invalid room ID"))
+	medium = cast(str, medium)
+
+	user = str(frappe.session.user or "")
+	thread = _find_room(medium, identifier)
+	if not thread:
+		valid = _valid_identifier(medium, identifier)
+		if valid != identifier:
+			identifier = valid
+			thread = _find_room(medium, identifier)
+	if thread:
+		return build_room_from_thread(thread, user)
+
+	room = build_room_from_thread(
+		{
+			"communication_medium": medium,
+			"_external_identifier": identifier,
+			"phone_no": identifier if medium in PHONE_MEDIUMS else None,
+		},
+		user,
+	)
+	del room["lastMessage"]
+	return room
+
+
+def search_recipients(txt: str, limit: int = 10) -> list[Recipient]:
+	"""
+	The addresses and numbers of the contacts that match, to start a conversation with.
+
+	Args:
+		txt: Part of a name, company, e-mail address or number
+		limit: The most contacts to look up
+
+	Returns:
+		One Recipient for each address and number of each contact the session user may read
+	"""
+	txt = txt.strip()
+	if not txt or not frappe.has_permission("Contact", "read"):
+		return []
+
+	like = f"%{txt}%"
+	matches: set[str] = set(
+		frappe.get_all("Contact Email", filters={"email_id": ("like", like)}, pluck="parent", limit=200)
+	)
+	# Numbers are kept as +12025550134 and typed as (202) 555-0134.
+	digits = re.sub(r"\D", "", txt)
+	if len(digits) >= 3:
+		matches.update(
+			frappe.get_all(
+				"Contact Phone", filters={"phone": ("like", f"%{digits}%")}, pluck="parent", limit=200
+			)
+		)
+	or_filters: list[list[Any]] = [["full_name", "like", like], ["company_name", "like", like]]
+	if matches:
+		or_filters.append(["name", "in", list(matches)])
+	contacts = frappe.get_list(
+		"Contact",
+		or_filters=or_filters,
+		fields=["name", "full_name"],
+		order_by="full_name asc, name asc",
+		limit=min(cint(limit) or 10, 50),
+	)
+
+	names = [contact.name for contact in contacts]
+	if not names:
+		return []
+	emails = frappe.get_all(
+		"Contact Email",
+		filters={"parent": ("in", names), "parenttype": "Contact"},
+		fields=["parent", "email_id as address"],
+		order_by="is_primary desc, idx asc",
+	)
+	phones = frappe.get_all(
+		"Contact Phone",
+		filters={"parent": ("in", names), "parenttype": "Contact"},
+		fields=["parent", "phone as address"],
+		order_by="is_primary_mobile_no desc, idx asc",
+	)
+	return [
+		{
+			"roomId": f"{medium}:{row.address}",
+			"medium": medium,
+			"address": row.address,
+			"name": contact.full_name or contact.name,
+		}
+		for contact in contacts
+		for medium, rows in (("Email", emails), ("SMS", phones))
+		for row in rows
+		if row.parent == contact.name and row.address
+	]
 
 
 def get_messages(
@@ -379,11 +557,9 @@ def get_messages(
 			)
 
 			if reply_comm:
-				reply_content = reply_comm[0].get("text_content") or reply_comm[0].get("content") or ""
-				if "<" in reply_content and ">" in reply_content:
-					from frappe.utils import strip_html_tags
-
-					reply_content = strip_html_tags(reply_content)
+				reply_content = message_text(
+					reply_comm[0].get("text_content"), reply_comm[0].get("content"), None, medium
+				)
 
 				reply_sender = str(reply_comm[0].get("sender") or "")
 				if not reply_sender:
@@ -458,23 +634,35 @@ def get_messages(
 	}
 
 
+def get_unread_counts() -> dict[str, int]:
+	"""
+	Count the unread messages of each medium, archived and spam ones left out.
+
+	Returns:
+		The unread messages by communication medium, for the mediums that have any
+	"""
+	Communication = DocType("Communication")
+
+	rows = (
+		frappe.qb.from_(Communication)
+		.select(Communication.communication_medium, Count(Communication.name))
+		.where(Communication.communication_type == "Communication")
+		.where(Communication.sent_or_received == "Received")
+		.where(Communication.seen == 0)
+		.where(Communication.status.isnull() | (Communication.status != "Closed"))
+		.where(Communication.email_status.isnull() | (Communication.email_status != "Spam"))
+		.groupby(Communication.communication_medium)
+		.run()
+	)
+
+	return {medium or "Other": count for medium, count in rows}
+
+
 def get_unread_count() -> int:
 	"""
-	Get total count of unread messages across all rooms, spam left out.
+	Get total count of unread messages across all rooms, archived and spam ones left out.
 
 	Returns:
 		Total unread message count
 	"""
-	Communication = DocType("Communication")
-
-	result = (
-		frappe.qb.from_(Communication)
-		.select(Count(Communication.name))
-		.where(Communication.communication_type == "Communication")
-		.where(Communication.sent_or_received == "Received")
-		.where(Communication.seen == 0)
-		.where(Communication.email_status.isnull() | (Communication.email_status != "Spam"))
-		.run()
-	)
-
-	return result[0][0] if result else 0
+	return sum(get_unread_counts().values())

@@ -9,8 +9,9 @@ import {
 	deleteMessage,
 	getCurrentUser,
 	getMessages,
+	getRoom,
 	getRooms,
-	getUnreadCount,
+	getUnreadCounts,
 	markMessagesSeen,
 	sendMessage,
 	type RoomEndpoint,
@@ -41,11 +42,15 @@ export interface UseChatReturn {
 	search: Ref<string>;
 	medium: Ref<CommunicationMedium | "All">;
 	folder: Ref<RoomFolder>;
-	unreadCount: Ref<number>;
+	/** Only conversations with unread messages. */
+	unreadOnly: Ref<boolean>;
+	unreadCounts: Ref<Partial<Record<CommunicationMedium, number>>>;
 
 	initialize: () => Promise<void>;
 	fetchMoreRooms: () => Promise<void>;
 	openRoom: (roomId: string) => Promise<void>;
+	/** Bring one conversation up to date, as after its contact was created. */
+	refreshRoom: (roomId: string) => Promise<void>;
 	fetchOlderMessages: () => Promise<void>;
 	send: (event: SendMessageEvent) => Promise<boolean>;
 	markRead: (roomId: string) => Promise<void>;
@@ -91,7 +96,8 @@ export function useChat(): UseChatReturn {
 	const search = ref("");
 	const medium = ref<CommunicationMedium | "All">("All");
 	const folder = ref<RoomFolder>("Inbox");
-	const unreadCount = ref(0);
+	const unreadOnly = ref(false);
+	const unreadCounts = ref<Partial<Record<CommunicationMedium, number>>>({});
 
 	let roomsPage = 0;
 	let messagesPage = 0;
@@ -112,6 +118,7 @@ export function useChat(): UseChatReturn {
 			search: search.value,
 			medium: medium.value,
 			folder: folder.value,
+			unread: unreadOnly.value,
 		});
 
 	/** Load the first page over again. The list stays on screen meanwhile, unless it is empty. */
@@ -167,26 +174,36 @@ export function useChat(): UseChatReturn {
 		}
 	}
 
-	/** A room the list does not show: on a later page, in another folder or left out by a filter. */
+	/**
+	 * A room the list does not show: on a later page, in another folder, left out by a filter, or
+	 * with no messages yet.
+	 */
 	async function lookUpRoom(roomId: string): Promise<Room | undefined> {
 		try {
-			const address = roomId.slice(roomId.indexOf(":") + 1);
-			const response = await getRooms({ search: address, folder: "All", limit: ROOMS_PER_PAGE });
-			return response.rooms.find((one) => one.roomId === roomId);
-		} catch (error) {
-			console.error("Failed to look up the room:", error);
+			return await getRoom(roomId);
+		} catch {
+			// api.ts has logged it, and frappe.call has shown why.
 			return undefined;
 		}
 	}
 
-	async function openRoom(roomId: string): Promise<void> {
-		const room = rooms.value.find((one) => one.roomId === roomId) ?? (await lookUpRoom(roomId));
+	async function openRoom(asked: string): Promise<void> {
+		const room = rooms.value.find((one) => one.roomId === asked) ?? (await lookUpRoom(asked));
 		if (!room) return;
+		// A typed number comes back in the form its conversation is kept under.
+		const { roomId } = room;
 		if (openedRoom.value?.roomId !== roomId) messages.value = [];
 		openedRoom.value = room;
 		messagesLoaded.value = false;
 		await loadMessages(roomId, 1);
 		if (room.unreadCount) await markRead(roomId);
+	}
+
+	async function refreshRoom(roomId: string): Promise<void> {
+		const room = await lookUpRoom(roomId);
+		if (!room) return;
+		patchRoom(roomId, room);
+		if (openedRoom.value?.roomId === roomId) openedRoom.value = room;
 	}
 
 	async function fetchOlderMessages(): Promise<void> {
@@ -200,7 +217,7 @@ export function useChat(): UseChatReturn {
 
 	async function refreshUnreadCount(): Promise<void> {
 		try {
-			unreadCount.value = await getUnreadCount();
+			unreadCounts.value = await getUnreadCounts();
 		} catch (error) {
 			console.error("Failed to get unread count:", error);
 		}
@@ -253,6 +270,7 @@ export function useChat(): UseChatReturn {
 				content: event.content,
 				files: event.files,
 				reply_message_id: event.replyMessage?._id,
+				subject: event.subject,
 			});
 			if (!response.success || !response.message) {
 				frappe.show_alert({
@@ -315,7 +333,7 @@ export function useChat(): UseChatReturn {
 		clearTimeout(searchTimer);
 		searchTimer = setTimeout(reloadRooms, SEARCH_DELAY);
 	});
-	watch([medium, folder], () => {
+	watch([medium, folder, unreadOnly], () => {
 		rooms.value = [];
 		reloadRooms();
 	});
@@ -337,10 +355,12 @@ export function useChat(): UseChatReturn {
 		search,
 		medium,
 		folder,
-		unreadCount,
+		unreadOnly,
+		unreadCounts,
 		initialize,
 		fetchMoreRooms,
 		openRoom,
+		refreshRoom,
 		fetchOlderMessages,
 		send,
 		markRead,

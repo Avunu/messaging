@@ -29,7 +29,7 @@ See [docs/chat.md](docs/chat.md) for detailed documentation.
 
 ### Quick Start
 
-After installation, navigate to **Communication** in Frappe desk. The default view is now the Chat interface. Use the medium filter to show Email, SMS, or all messages.
+After installation, navigate to **Communication** in Frappe desk. The default view is now the Chat interface. Use the channels on the left to show only Email, SMS or Phone.
 
 ## Installation
 

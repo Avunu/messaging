@@ -11,6 +11,8 @@ import type {
 	CurrentUser,
 	MarkSeenResponse,
 	MessagesResponse,
+	Recipient,
+	Room,
 	RoomFolder,
 	RoomsResponse,
 	SendMessageResponse,
@@ -57,6 +59,7 @@ export async function getRooms(
 		search?: string;
 		medium?: CommunicationMedium | "All";
 		folder?: RoomFolder | "All";
+		unread?: boolean;
 	} = {},
 ): Promise<RoomsResponse> {
 	return apiCall<RoomsResponse>("get_rooms", {
@@ -65,7 +68,22 @@ export async function getRooms(
 		search: options.search ?? "",
 		medium: options.medium ?? "All",
 		folder: options.folder ?? "Inbox",
+		unread: options.unread ? 1 : 0,
 	});
+}
+
+/**
+ * Get the room with one address or number, whether it has messages yet or not.
+ */
+export async function getRoom(room_id: string): Promise<Room> {
+	return apiCall<Room>("get_room", { room_id });
+}
+
+/**
+ * Get the addresses and numbers of the contacts that match.
+ */
+export async function searchRecipients(txt: string): Promise<Recipient[]> {
+	return apiCall<Recipient[]>("search_recipients", { txt });
 }
 
 /**
@@ -132,8 +150,8 @@ export async function deleteMessage(name: string): Promise<ActionResponse> {
 }
 
 /**
- * Get total count of unread messages.
+ * Count the unread messages of each medium.
  */
-export async function getUnreadCount(): Promise<number> {
-	return apiCall<number>("get_unread_count");
+export async function getUnreadCounts(): Promise<Partial<Record<CommunicationMedium, number>>> {
+	return apiCall("get_unread_counts");
 }

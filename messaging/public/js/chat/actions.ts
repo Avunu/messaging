@@ -4,8 +4,8 @@
 /**
  * What can be done with a conversation and with a message.
  *
- * The component's own dropdowns and the right-click menu both list these, so they always offer
- * the same things.
+ * The right-click menu and the menu buttons both list these, so they always offer the same
+ * things.
  */
 
 import type { Message, Room, RoomFolder } from "./types.ts";
@@ -31,22 +31,28 @@ export interface MenuItem<Id extends string = string> {
 	danger?: boolean;
 }
 
-/** What the session user may do with Communications. */
+/** Where a menu opens, in the window's pixels. */
+export interface MenuPlace {
+	x: number;
+	y: number;
+}
+
+/** What the session user may do with Communications, and whether they may add a Contact. */
 export interface ChatPermissions {
 	create: boolean;
 	write: boolean;
 	delete: boolean;
+	createContact: boolean;
 }
 
-/**
- * @param room The conversation the menu is for. Without one (the component shares one list among
- * its dropdowns) the list offers what fits any conversation of the folder.
- */
-export function roomActions(folder: RoomFolder, can: ChatPermissions, room?: Room): MenuItem<RoomActionId>[] {
-	const items: MenuItem<RoomActionId>[] = [
-		{ id: "openContact", label: __("Contact Details"), menuIcon: "contact" },
-	];
-	if (room?.unreadCount) {
+export function roomActions(folder: RoomFolder, can: ChatPermissions, room: Room): MenuItem<RoomActionId>[] {
+	const items: MenuItem<RoomActionId>[] = [];
+	if (room.contactName) {
+		items.push({ id: "openContact", label: __("Contact Details"), menuIcon: "contact" });
+	} else if (can.createContact) {
+		items.push({ id: "openContact", label: __("Create Contact"), menuIcon: "user-plus" });
+	}
+	if (room.unreadCount) {
 		items.push({ id: "markRead", label: __("Mark as Read"), menuIcon: "mail-open" });
 	} else {
 		items.push({ id: "markUnread", label: __("Mark as Unread"), menuIcon: "mail" });
@@ -70,10 +76,10 @@ export function roomActions(folder: RoomFolder, can: ChatPermissions, room?: Roo
 	return items;
 }
 
-export function messageActions(can: ChatPermissions, message?: Message): MenuItem<MessageActionId>[] {
+export function messageActions(can: ChatPermissions, message: Message): MenuItem<MessageActionId>[] {
 	const items: MenuItem<MessageActionId>[] = [];
 	if (can.create) items.push({ id: "reply", label: __("Reply"), menuIcon: "reply" });
-	if (!message || message.content) {
+	if (message.content) {
 		items.push({ id: "copy", label: __("Copy Text"), menuIcon: "copy" });
 	}
 	items.push(
