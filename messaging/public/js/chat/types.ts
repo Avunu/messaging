@@ -32,6 +32,8 @@ export interface MessageFile {
 	extension: string;
 	url: string;
 	size?: number;
+	/** The File's name, of one just uploaded. */
+	docname?: string;
 }
 
 export interface LastMessage {
@@ -66,6 +68,14 @@ export interface Room {
 	emailId?: string | null;
 	referenceDoctype?: string | null;
 	referenceName?: string | null;
+}
+
+/** An address or number of a contact, to start a conversation with. */
+export interface Recipient {
+	roomId: string;
+	medium: "Email" | "SMS";
+	address: string;
+	name: string;
 }
 
 /** One message: a Communication. */
@@ -138,4 +148,13 @@ export interface SendMessageEvent {
 	content: string;
 	files?: MessageFile[];
 	replyMessage?: ReplyMessage;
+	/** Of an e-mail; the server makes one when it is empty. */
+	subject?: string;
+}
+
+/** What the reply box hands over when its e-mail moves to the desk's dialog. */
+export interface PopOutEvent {
+	subject: string;
+	content: string;
+	files: MessageFile[];
 }

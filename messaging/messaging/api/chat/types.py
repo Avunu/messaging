@@ -88,6 +88,15 @@ class Room(TypedDict, total=False):
 	hasUnreplied: bool  # Whether room has unreplied received messages
 
 
+class Recipient(TypedDict):
+	"""An address or number of a contact, to start a conversation with."""
+
+	roomId: str
+	medium: Literal["Email", "SMS"]
+	address: str
+	name: str
+
+
 class MessageReaction(TypedDict):
 	"""Reaction to a message (emoji + user IDs)."""
 

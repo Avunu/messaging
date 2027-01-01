@@ -12,6 +12,28 @@
 			</button>
 		</div>
 
+		<!-- Subject, and the way to the desk's e-mail dialog -->
+		<div v-if="isEmail" class="chat-footer-subject">
+			<input
+				v-model="subject"
+				type="text"
+				class="chat-subject-input"
+				:placeholder="__('Subject')"
+				:aria-label="__('Subject')"
+				@input="subjectEdited = true"
+				@keydown.enter.prevent="focusEditor"
+			/>
+			<button
+				type="button"
+				class="footer-action-btn"
+				:disabled="uploading"
+				:title="__('Open in the e-mail dialog')"
+				:aria-label="__('Open in the e-mail dialog')"
+				@click="popOut"
+				v-html="popOutIcon"
+			/>
+		</div>
+
 		<!-- File previews -->
 		<div v-if="files.length" class="file-preview-list">
 			<div v-for="(file, index) in files" :key="index" class="file-preview-item">
@@ -96,7 +118,7 @@ import { defineComponent, ref, computed, watch, nextTick, type PropType } from "
 import { Editor, EditorContent, Link, Placeholder, StarterKit } from "frappe-ui/editor";
 import { plainText } from "./adapter";
 import { uploadFile } from "./upload";
-import type { ReplyMessage, MessageFile, SendMessageEvent } from "./types";
+import type { MessageFile, PopOutEvent, ReplyMessage, SendMessageEvent } from "./types";
 
 interface FileWithPreview {
 	name: string;
@@ -121,8 +143,23 @@ export default defineComponent({
 			type: Function as PropType<(event: SendMessageEvent) => Promise<boolean>>,
 			required: true,
 		},
+		/** Goes on with this e-mail in the desk's dialog. Resolves to whether that opened. */
+		openInDialog: {
+			type: Function as PropType<(draft: PopOutEvent) => Promise<boolean>>,
+			required: true,
+		},
 		/** The current room ID */
 		roomId: {
+			type: String,
+			default: "",
+		},
+		/** Whether the room is an e-mail thread, whose messages have a subject */
+		isEmail: {
+			type: Boolean,
+			default: false,
+		},
+		/** The subject to send with unless the user writes another */
+		suggestedSubject: {
 			type: String,
 			default: "",
 		},
@@ -138,7 +175,10 @@ export default defineComponent({
 		},
 	},
 
-	emits: ["clear-reply", "typing"],
+	emits: {
+		"clear-reply": () => true,
+		typing: (_text: string) => true,
+	},
 
 	setup(props, { emit }) {
 		const editorRef = ref<InstanceType<typeof Editor> | null>(null);
@@ -147,6 +187,10 @@ export default defineComponent({
 		const currentHtml = ref("");
 		const files = ref<FileWithPreview[]>([]);
 		const uploading = ref(false);
+		const subject = ref("");
+		/** Whether the subject is the user's own, which a new message in the thread leaves alone. */
+		const subjectEdited = ref(false);
+		const popOutIcon = frappe.utils.icon("maximize-2", "sm");
 
 		// Bold, italic, lists, quotes and links: no headings (not useful in chat). frappe-ui's
 		// StarterKit has no code blocks, and its editor shows no toolbar unless asked to.
@@ -193,17 +237,9 @@ export default defineComponent({
 			const { roomId, replyMessage } = props;
 
 			const content = currentHtml.value;
-			uploading.value = true;
-			try {
-				await uploadAll();
-			} catch (error) {
-				// The message stays in the box, to send again or without the file.
-				console.error("Failed to upload files:", error);
-				frappe.show_alert({ message: (error as Error).message, indicator: "red" });
-				return;
-			} finally {
-				uploading.value = false;
-			}
+			const ownSubject = subject.value;
+			const wasEdited = subjectEdited.value;
+			if (!(await uploadAll())) return;
 
 			const sending = files.value;
 			clearEditor();
@@ -213,20 +249,62 @@ export default defineComponent({
 				content: plainText(content).trim() ? content : "",
 				files: sending.flatMap(({ uploaded }) => uploaded ?? []),
 				replyMessage: replyMessage || undefined,
+				subject: props.isEmail ? ownSubject.trim() : undefined,
 			});
-			if (!sent && isEmpty.value && props.roomId === roomId) {
+			if (props.roomId !== roomId) return;
+			if (sent) {
+				// Anything written since is for the next message.
+				if (subject.value === ownSubject) resetSubject();
+			} else if (isEmpty.value) {
+				subject.value = ownSubject;
+				subjectEdited.value = wasEdited;
 				editorRef.value?.editor?.commands.setContent(content);
 				currentHtml.value = content;
 				files.value = sending;
 			}
 		}
 
-		/** One after the other: frappe would write two files of the same name into one. */
-		async function uploadAll(): Promise<void> {
-			for (const file of files.value) {
-				// oxlint-disable-next-line no-await-in-loop
-				file.uploaded ??= await uploadFile(file.file);
+		/** Whether every file is uploaded. When not, the message stays in the box, to send again. */
+		async function uploadAll(): Promise<boolean> {
+			uploading.value = true;
+			try {
+				// One after the other: frappe would write two files of the same name into one.
+				for (const file of files.value) {
+					// oxlint-disable-next-line no-await-in-loop
+					file.uploaded ??= await uploadFile(file.file);
+				}
+				return true;
+			} catch (error) {
+				console.error("Failed to upload files:", error);
+				frappe.show_alert({ message: (error as Error).message, indicator: "red" });
+				return false;
+			} finally {
+				uploading.value = false;
 			}
+		}
+
+		/** Hands what is written over to the desk's e-mail dialog, and starts afresh here once it is open. */
+		async function popOut(): Promise<void> {
+			const { roomId } = props;
+			if (!(await uploadAll()) || props.roomId !== roomId) return;
+			const opened = await props.openInDialog({
+				subject: subject.value.trim(),
+				content: plainText(currentHtml.value).trim() ? currentHtml.value : "",
+				files: files.value.flatMap(({ uploaded }) => uploaded ?? []),
+			});
+			if (!opened || props.roomId !== roomId) return;
+			clearEditor();
+			files.value = [];
+			resetSubject();
+		}
+
+		function resetSubject(): void {
+			subject.value = props.suggestedSubject;
+			subjectEdited.value = false;
+		}
+
+		function focusEditor(): void {
+			editorRef.value?.editor?.commands.focus();
 		}
 
 		function clearEditor(): void {
@@ -279,6 +357,15 @@ export default defineComponent({
 			files.value = [...files.value];
 		}
 
+		watch(
+			() => props.suggestedSubject,
+			() => {
+				if (!subjectEdited.value) resetSubject();
+			},
+			{ immediate: true },
+		);
+		watch(() => props.roomId, resetSubject);
+
 		// Focus the editor when room changes
 		watch(
 			() => props.roomId,
@@ -309,6 +396,11 @@ export default defineComponent({
 			files,
 			isEmpty,
 			uploading,
+			subject,
+			subjectEdited,
+			popOutIcon,
+			popOut,
+			focusEditor,
 			truncatedReplyContent,
 			extensions,
 			onEditorChange,
@@ -403,6 +495,26 @@ export default defineComponent({
 
 .reply-preview-close:hover {
 	color: var(--red-500);
+}
+
+/* Subject */
+.chat-footer-subject {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.chat-subject-input {
+	flex: 1;
+	min-width: 0;
+	height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--chat-border-color);
+	border-radius: var(--border-radius);
+	background: var(--chat-input-bg);
+	color: var(--chat-text-color);
+	font-size: var(--text-md);
 }
 
 /* File previews */

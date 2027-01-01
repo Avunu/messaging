@@ -19,7 +19,7 @@ Chat inbox for email and SMS, Twilio group texts and newsletter merge tags
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.webp">
-  <img src="docs/screenshots/chat-light.webp" alt="The chat view: SMS and e-mail threads with unread counts on the left, and an SMS conversation with its reply box on the right">
+  <img src="docs/screenshots/chat-light.webp" alt="The chat view: folders and channels down the left side, SMS and e-mail threads with unread counts, and an SMS conversation with its reply box on the right">
 </picture>
 
 </div>
@@ -41,10 +41,11 @@ Full documentation: [docs.avunu.net/messaging/docs/](https://docs.avunu.net/mess
 ### Chat view
 
 - **Chat** is a view of Communication and its default: one thread per medium and phone number or e-mail address, unanswered threads first and then the newest, with unread counts and a search across conversations.
-- Show all messages, or only Email, SMS or Phone.
-- Reply in a rich-text box: Enter sends, Shift+Enter starts a new line, and a message's **Reply** action quotes it. A reply goes out by the thread's medium, as an SMS or as an e-mail with your signature, and marks the message it answers as Replied. Files attached in the reply box go with it: in the e-mail, or as an MMS through Twilio. Attachments show in the thread.
+- The folders and channels (Email, SMS, Phone) are down the left side with their unread counts. The unread filter, the search and **New Message** head the thread list, and an emblem on each thread's picture shows its channel.
+- **New Message** opens the thread with a contact, an e-mail address or a phone number, or an empty one when there is none yet. Nothing is stored until the first message is sent.
+- Reply in a rich-text box: Enter sends, Shift+Enter starts a new line, and a message's **Reply** action quotes it. A reply goes out by the thread's medium, as an SMS or as an e-mail with your signature, and marks the message it answers as Replied. An e-mail thread shows the subject, which can be changed: a new subject starts a new e-mail thread. The button beside it moves the message to Frappe's e-mail dialog, for Cc, Bcc, templates or a scheduled send. Files attached in the reply box go with it: in the e-mail, or as an MMS through Twilio. Attachments show in the thread.
 - New messages appear as they arrive, without a reload. With push notifications turned on, users also get a browser notification for each message received, even with the tab closed; a click on it opens the conversation.
-- A contact panel shows the contact behind a thread, their e-mail addresses and phone numbers and the documents linked to the conversation, or offers to create the contact.
+- A click on a thread's name opens its contact in Frappe's side panel, or offers to create the contact. The panel is read-only; with [Data Steward](https://github.com/Avunu/data_steward) installed the contact can be changed there. Needs Frappe 16.50 or later; before that the contact opens in a new tab.
 - Right-click a thread, or open its menu, to see the contact, mark it read or unread, archive it, mark it as spam or delete it. Right-click a message to reply to it, copy its text, see its details, open its Communication or delete it.
 - **Inbox**, **Archived** and **Spam** folders. An archived thread returns to the inbox when a new message arrives. Marking an e-mail thread as spam also adds an Email Rule for its sender, so later messages arrive as spam and send no notification.
 - The chat follows the desk's light or dark theme.
@@ -129,7 +130,6 @@ Everything is in **Messaging Settings**:
 - Twilio is the only SMS provider built in. With **Send via Twilio** off, SMS goes through Frappe's SMS Settings gateway, which reports no per-recipient result; incoming SMS needs Twilio's webhook either way.
 - Group texts reach only numbers Twilio Lookup has marked valid, so **Enable Phone Number Validation** must be on, and each contact needs a primary mobile and SMS consent.
 - The chat shows every Communication on the site and has no per-user or per-team inboxes; users who may not read all Communications cannot open it.
-- The thread list has no button for a new conversation. The view's menu has **New Email**, which opens Frappe's e-mail dialog; a first text to a number is sent outside the chat. Replies then continue in the chat.
 - Files go out by text message only with **Send via Twilio** on, at most 10 files and 5 MB a message. They go as MMS; a message to a number that cannot receive MMS fails and shows as failed in the chat. Twilio fetches them from the site, so the site must be reachable from the internet; each link is signed and ends after 24 hours.
 - The chat is built on a release candidate of Advanced Chat 3, pinned to an exact version.
 - The thread list is built from every Communication that matches the filter each time it loads, so it slows down on a site with a very large number of them.
