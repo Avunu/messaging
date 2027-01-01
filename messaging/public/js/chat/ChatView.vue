@@ -400,7 +400,11 @@ function openFolderMenu({ x, y }: MenuPlace): void {
 		y,
 		label: __("Folders"),
 		items: FOLDERS.map(({ id, label, icon }) => ({ id, label, menuIcon: icon })),
-		run: (id) => (folder.value = id as RoomFolder),
+		// Whole, as the rail opens it.
+		run: (id) => {
+			folder.value = id as RoomFolder;
+			medium.value = "All";
+		},
 	};
 }
 

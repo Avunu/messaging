@@ -198,8 +198,9 @@ new one the next time it opens.
   has stored it, which `client_id` above makes safe to repeat. A message the server refuses stays,
   marked as failed, until the user sends it again or discards it. Where the browser has Background
   Sync, the service worker sends what waits after the app was closed.
-- **Signing out** in the app, or finding at the next visit that the session has ended, removes what was
-  kept.
+- **Signing out** in the app removes what was kept and the user's own waiting messages, after a
+  question when there are any. Another user's stay, to be sent once they sign in again. Finding at the
+  next visit that the session has ended removes what was kept, and no waiting messages.
 
 ## Room ID Format
 

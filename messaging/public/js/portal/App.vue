@@ -74,8 +74,7 @@ import {
 } from "../chat/pushNotifications";
 import { boot } from "./boot";
 import ContactForm from "./ContactForm.vue";
-import * as db from "./db";
-import { waitingCount } from "./host";
+import { forget, waitingCount } from "./host";
 import Sheet from "./Sheet.vue";
 import { ask, newContact, notices, notify, online, question } from "./state";
 
@@ -196,20 +195,26 @@ const menu = computed<Item[]>(() => {
 /** Signs out and takes everything of this user's off the device, notifications included. */
 async function signOut(): Promise<void> {
 	menuOpen.value = false;
-	const waiting = await waitingCount().catch(() => 0);
+	// Null where the browser has no storage, as in some private windows: nothing is kept there.
+	const waiting = await waitingCount().catch(() => null);
 	if (waiting && !(await ask(__("Sign out? {0} unsent messages will be lost.", [String(waiting)])))) {
 		return;
 	}
-	if (subscribed.value && !(await unsubscribeFromPush())) {
-		notify(__("Could not turn off notifications. Try again."), "error");
-		return;
+	if (subscribed.value) {
+		if (!(await unsubscribeFromPush())) {
+			notify(__("Could not turn off notifications. Try again."), "error");
+			return;
+		}
+		subscribed.value = false;
 	}
-	await Promise.allSettled([
-		db.clear("kept"),
-		db.clear("outbox"),
-		caches.delete("messaging-page"),
-		navigator.clearAppBadge?.(),
-	]);
+	try {
+		if (waiting !== null) await forget();
+	} catch (error) {
+		console.error("[Messaging] The conversations could not be removed from this device:", error);
+		const anyway = __("The conversations on this device could not be removed. Sign out anyway?");
+		if (!(await ask(anyway))) return;
+	}
+	await Promise.allSettled([caches.delete("messaging-page"), navigator.clearAppBadge?.()]);
 	window.location.href = "/logout";
 }
 

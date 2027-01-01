@@ -55,7 +55,7 @@ Full documentation: [docs.avunu.net/messaging/docs/](https://docs.avunu.net/mess
 - The same chat is at `/messaging` on its own, without the desk, and can be installed on a phone or a computer. On a phone the channels are tabs at the foot of the screen, a conversation fills it, and the Back button or gesture returns to the list.
 - Push notifications come from the phone's own system and open the conversation. The icon of the installed app shows the number of unread messages, where the system allows it.
 - Without a connection, the app opens with what it last saw: the newest conversations of each list, and the newest 50 messages of each conversation. A message sent then waits on the device, attachments included, and goes out once there is a connection, one time even when the connection fails halfway. Until then it can be sent again or discarded.
-- Signing out in the app removes the conversations and the waiting messages from the device.
+- Signing out in the app removes the conversations and your waiting messages from the device. What another user of the same device has waiting stays until they sign in again.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.webp">

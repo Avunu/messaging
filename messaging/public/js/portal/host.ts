@@ -225,9 +225,25 @@ const outbox: Host["outbox"] = {
 
 export const waitingCount = async (): Promise<number> => (await waiting(boot.user)).length;
 
+/**
+ * Takes the kept conversations and this user's waiting messages off the device. Another user's
+ * messages stay: they are on no server yet, and go out once that user signs in again.
+ */
+export async function forget(): Promise<void> {
+	const own = await waiting(boot.user);
+	await Promise.all([db.clear("kept"), ...own.map(({ id }) => db.remove("outbox", id))]);
+}
+
 // ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------
+
+/** Whether the server answers, whoever is signed in. */
+const isReachable = (): Promise<boolean> =>
+	getSession().then(
+		() => true,
+		(error) => !(error instanceof UnreachableError),
+	);
 
 let socket: Socket | undefined;
 
@@ -247,17 +263,19 @@ function listen({ newCommunication, resumed, queueChanged }: ChatEvents): () => 
 	const onMessage = (comm: NewCommunication): void => newCommunication(comm);
 	live.on("new_communication", onMessage);
 
-	const resume = (): void => {
+	const resume = async (): Promise<void> => {
 		if (document.visibilityState === "hidden") return;
 		if (!live.connected) live.connect();
-		resumed?.();
 		void sendWaiting();
+		// Asked first: each call the chat makes in vain tells the user again that they are offline.
+		if (!online.value) online.value = await isReachable();
+		if (online.value) resumed?.();
 	};
 	const onOffline = (): void => void (online.value = false);
 	const onSent = onNews(({ sent }) => queueChanged?.(sent));
 	const retry = setInterval(async () => {
 		const some = (await waiting(boot.user)).some(({ error }) => !error);
-		if (!online.value) resume();
+		if (!online.value) void resume();
 		else if (some) void sendWaiting();
 	}, RETRY_TIME);
 
