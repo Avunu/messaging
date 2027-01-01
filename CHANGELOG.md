@@ -1,5 +1,12 @@
 # Changelog
 
+## [16.3.1](https://github.com/Avunu/messaging/compare/v16.3.0...v16.3.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** lock one version of browserslist ([#149](https://github.com/Avunu/messaging/issues/149)) ([cb79a7e](https://github.com/Avunu/messaging/commit/cb79a7e24573665c8a29ec10acd8e473891f5989))
+
 ## [16.3.0](https://github.com/Avunu/messaging/compare/v16.2.0...v16.3.0) (2027-01-01)
 
 
