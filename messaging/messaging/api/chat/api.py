@@ -23,8 +23,11 @@ from frappe.realtime import get_doctype_room
 from messaging.messaging.api.chat.helpers import has_unrestricted_permission
 from messaging.messaging.api.chat.retrieve import get_current_user as _get_current_user
 from messaging.messaging.api.chat.retrieve import get_messages as _get_messages
+from messaging.messaging.api.chat.retrieve import get_room as _get_room
 from messaging.messaging.api.chat.retrieve import get_rooms as _get_rooms
 from messaging.messaging.api.chat.retrieve import get_unread_count as _get_unread_count
+from messaging.messaging.api.chat.retrieve import get_unread_counts as _get_unread_counts
+from messaging.messaging.api.chat.retrieve import search_recipients as _search_recipients
 from messaging.messaging.api.chat.send import archive_room as _archive_room
 from messaging.messaging.api.chat.send import delete_message as _delete_message
 from messaging.messaging.api.chat.send import delete_room as _delete_room
@@ -37,6 +40,7 @@ from messaging.messaging.api.chat.types import (
 	CurrentUser,
 	MarkSeenResponse,
 	MessagesResponse,
+	Recipient,
 	Room,
 	RoomActionResponse,
 	RoomFolder,
@@ -74,6 +78,7 @@ def get_rooms(
 	search: str = "",
 	medium: str = "All",
 	folder: RoomFolder = "All",
+	unread: bool = False,
 ) -> RoomsResponse:
 	"""
 	Get list of chat rooms (conversation threads).
@@ -84,12 +89,44 @@ def get_rooms(
 		search: Search query for filtering rooms
 		medium: Filter by communication medium (Email, SMS, All)
 		folder: "Inbox" leaves out archived and spam rooms, "Archived" and "Spam" list only those
+		unread: Only the rooms with unread messages
 
 	Returns:
 		RoomsResponse with list of rooms and pagination info
 	"""
 	_require("read")
-	return _get_rooms(page=page, limit=limit, search=search, medium=medium, folder=folder)
+	return _get_rooms(page=page, limit=limit, search=search, medium=medium, folder=folder, unread=unread)
+
+
+@frappe.whitelist()
+def get_room(room_id: str) -> Room:
+	"""
+	Get the room with one address or number, whether it has messages yet or not.
+
+	Args:
+		room_id: The room identifier (format: medium:identifier)
+
+	Returns:
+		The Room; one with no messages yet has no last message
+	"""
+	_require("read")
+	return _get_room(room_id=room_id)
+
+
+@frappe.whitelist()
+def search_recipients(txt: str, limit: int = 10) -> list[Recipient]:
+	"""
+	The addresses and numbers of matching contacts, to start a conversation with.
+
+	Args:
+		txt: Part of a name, company, e-mail address or number
+		limit: The most contacts to look up
+
+	Returns:
+		One Recipient for each address and number of each contact the user may read
+	"""
+	_require("create")
+	return _search_recipients(txt=txt, limit=limit)
 
 
 @frappe.whitelist()
@@ -122,6 +159,7 @@ def send_message(
 	files: str | list | None = None,
 	reply_message_id: str = "",
 	subject: str = "",
+	client_id: str = "",
 ) -> SendMessageResponse:
 	"""
 	Send a new message in a conversation.
@@ -132,6 +170,8 @@ def send_message(
 		files: The files to send, each a dict with the `url` upload_file gave it (JSON string or list)
 		reply_message_id: Communication name of message being replied to
 		subject: Email subject (optional, auto-generated if empty)
+		client_id: The sender's own ID for the message, with which it can be sent again safely
+			when the answer got lost
 
 	Returns:
 		SendMessageResponse with the created message or error
@@ -143,6 +183,7 @@ def send_message(
 		files=files,
 		reply_message_id=reply_message_id,
 		subject=subject,
+		client_id=client_id,
 	)
 
 
@@ -188,6 +229,18 @@ def get_unread_count() -> int:
 	"""
 	_require("read")
 	return _get_unread_count()
+
+
+@frappe.whitelist()
+def get_unread_counts() -> dict[str, int]:
+	"""
+	Count the unread messages of each medium, archived and spam ones left out.
+
+	Returns:
+		The unread messages by communication medium, for the mediums that have any
+	"""
+	_require("read")
+	return _get_unread_counts()
 
 
 @frappe.whitelist(methods=["POST"])
@@ -345,6 +398,9 @@ def _send_push_for_received(
 		distinct=True,
 	)
 
+	# For the badge on the app's icon, the same for every reader.
+	unread = _get_unread_count() if subscribed_users else 0
+
 	for row in subscribed_users:
 		user = row["user"]
 		# The notification carries the message, so only users who may read it get one.
@@ -358,6 +414,7 @@ def _send_push_for_received(
 				body=body,
 				room_id=room_id,
 				communication_name=doc_name,
+				unread=unread,
 			)
 		except Exception as e:
 			frappe.log_error(

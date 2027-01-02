@@ -20,8 +20,10 @@ from messaging.messaging.doctype.messaging_settings.messaging_settings import (
 from messaging.messaging.doctype.push_subscription.push_subscription import (
 	PushSubscription,
 )
+from messaging.portal import PAGE
 
-CHAT_ROUTE = "/desk/communication/view/chat"
+# Where a notification opens, by the Push Subscription's "Opens In".
+CHAT_ROUTES = {"Desk": "/desk/communication/view/chat", "App": PAGE}
 
 # ---------------------------------------------------------------------------
 # Internal helpers (not whitelisted)
@@ -79,12 +81,13 @@ def get_vapid_public_key() -> str:
 
 
 @frappe.whitelist(methods=["POST"])
-def save_push_subscription(subscription: str) -> dict:
+def save_push_subscription(subscription: str, opens_in: str = "Desk") -> dict:
 	"""
 	Save or update a push subscription for the current user.
 
 	Args:
 		subscription: JSON-encoded PushSubscription from the browser.
+		opens_in: Where its notifications open: "Desk", or "App" for the standalone app.
 
 	Returns:
 		Success status dict.
@@ -98,6 +101,8 @@ def save_push_subscription(subscription: str) -> dict:
 
 	if not endpoint:
 		frappe.throw(_("Invalid subscription: missing endpoint"))
+	if opens_in not in CHAT_ROUTES:
+		frappe.throw(_("Invalid subscription: unknown place to open"))
 
 	# Check if this endpoint already exists for this user
 	existing = frappe.db.exists(
@@ -111,6 +116,7 @@ def save_push_subscription(subscription: str) -> dict:
 		push_subscription.subscription_json = json.dumps(sub_data)
 		push_subscription.p256dh_key = sub_data.get("keys", {}).get("p256dh", "")
 		push_subscription.auth_key = sub_data.get("keys", {}).get("auth", "")
+		push_subscription.opens_in = cast(Any, opens_in)
 		push_subscription.save(ignore_permissions=True)
 	else:
 		doc = frappe.get_doc(
@@ -121,6 +127,7 @@ def save_push_subscription(subscription: str) -> dict:
 				"subscription_json": json.dumps(sub_data),
 				"p256dh_key": sub_data.get("keys", {}).get("p256dh", ""),
 				"auth_key": sub_data.get("keys", {}).get("auth", ""),
+				"opens_in": opens_in,
 			}
 		)
 		doc.insert(ignore_permissions=True)
@@ -164,9 +171,11 @@ def get_push_subscription_status() -> dict:
 	return {"subscribed": count > 0, "count": count}
 
 
-def chat_url(room_id: str = "") -> str:
-	"""The chat view, at a conversation. That is in the fragment, which stays out of server logs."""
-	return CHAT_ROUTE + (f"#room={quote(room_id, safe='')}" if room_id else "")
+def chat_url(room_id: str = "", opens_in: str = "Desk") -> str:
+	"""The chat, at a conversation. That is in the fragment, which stays out of server logs."""
+	return CHAT_ROUTES.get(opens_in, CHAT_ROUTES["Desk"]) + (
+		f"#room={quote(room_id, safe='')}" if room_id else ""
+	)
 
 
 def send_push_to_user(
@@ -177,6 +186,7 @@ def send_push_to_user(
 	communication_name: str = "",
 	url: str = "",
 	icon: str = "",
+	unread: int | None = None,
 ) -> int:
 	"""
 	Send a push notification to all subscriptions for a given user.
@@ -187,8 +197,9 @@ def send_push_to_user(
 		body: Notification body text.
 		room_id: Chat room identifier for deep-linking.
 		communication_name: Communication doc name.
-		url: URL to open on click; the conversation in the chat view when empty.
+		url: URL to open on click; the conversation, where the subscription opens it, when empty.
 		icon: Notification icon URL.
+		unread: The unread messages there are, for the badge on the app's icon.
 
 	Returns:
 		Number of successfully delivered push messages.
@@ -207,23 +218,21 @@ def send_push_to_user(
 	subscriptions = frappe.get_all(
 		"Push Subscription",
 		filters={"user": user},
-		fields=["name", "endpoint", "subscription_json"],
+		fields=["name", "endpoint", "subscription_json", "opens_in"],
 	)
 
 	if not subscriptions:
 		return 0
 
-	payload = json.dumps(
-		{
-			"title": title,
-			"body": body,
-			"room_id": room_id,
-			"communication_name": communication_name,
-			"url": url or chat_url(room_id),
-			"icon": icon,
-			"tag": f"messaging-chat-{room_id}" if room_id else "messaging-chat-general",
-		}
-	)
+	payload = {
+		"title": title,
+		"body": body,
+		"room_id": room_id,
+		"communication_name": communication_name,
+		"icon": icon,
+		"tag": f"messaging-chat-{room_id}" if room_id else "messaging-chat-general",
+		"unread": unread,
+	}
 
 	vapid_claims: dict[str, str | int] = {
 		"sub": f"mailto:{settings.vapid_contact_email or frappe.session.user}",
@@ -241,7 +250,7 @@ def send_push_to_user(
 			sub_info = json.loads(sub.subscription_json)
 			resp = webpush(
 				subscription_info=sub_info,
-				data=payload,
+				data=json.dumps({**payload, "url": url or chat_url(room_id, sub.opens_in or "Desk")}),
 				vapid_private_key=private_key_str,
 				vapid_claims=vapid_claims,
 			)

@@ -2,42 +2,42 @@
 	{
 		"name": "chat",
 		"theme": "dark",
-		"alt": "The chat view: SMS and e-mail threads with unread counts on the left, and an SMS conversation with its reply box on the right",
+		"alt": "The chat view: folders and channels down the left side, SMS and e-mail threads with unread counts, and an SMS conversation with its reply box on the right",
 		"featured": true,
 		"readme": "hero",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "363d8c88ac39565c594edf386479672fa3bfc247cdff1c83c51877c927886297"
+		"sha256": "d38c21350d7e0c939a700d5de2e42cbe833f8d6197da73b524fa34132cf81b6b"
 	},
 	{
 		"name": "chat",
 		"theme": "light",
-		"alt": "The chat view: SMS and e-mail threads with unread counts on the left, and an SMS conversation with its reply box on the right",
+		"alt": "The chat view: folders and channels down the left side, SMS and e-mail threads with unread counts, and an SMS conversation with its reply box on the right",
 		"featured": true,
 		"readme": "hero",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "2812a396132f983a11d6cd71af7948e04dd17a01348e13faecc1ebffb72c43c6"
+		"sha256": "4bdd6390f8d1a45c9e533c5e9b4e878262d6e08a0e35b95d8c2651a05d037693"
 	},
 	{
 		"name": "contact-panel",
 		"theme": "dark",
-		"alt": "The contact panel beside an e-mail thread, with the contact's e-mail address, mobile number and linked documents",
+		"alt": "An e-mail thread with its contact open in Frappe's side panel",
 		"featured": true,
 		"readme": "feature",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "10b8429ba134bb8c3d4984b2652a524337dd108b60b35a12376a5d144c7db7be"
+		"sha256": "4af495d72f439af4ea9b89fade48dbbfe7128205053232657494952cda8fd49b"
 	},
 	{
 		"name": "contact-panel",
 		"theme": "light",
-		"alt": "The contact panel beside an e-mail thread, with the contact's e-mail address, mobile number and linked documents",
+		"alt": "An e-mail thread with its contact open in Frappe's side panel",
 		"featured": true,
 		"readme": "feature",
 		"width": 2880,
 		"height": 1800,
-		"sha256": "ceefb420cfbb68d1642ae5e75557ea7de0c781b9d5bacf23aed65245442b079e"
+		"sha256": "36134af44f0ef7c68c0e91c6f65dd475583ae8fecde1f17e9a99c5d8f1d0afdd"
 	},
 	{
 		"name": "contact-spreadsheet",
@@ -98,5 +98,25 @@
 		"width": 2880,
 		"height": 1800,
 		"sha256": "78d939f893469f8591652428334583f3e64d4dd8f3a3874c6679b6583a006527"
+	},
+	{
+		"name": "phone",
+		"theme": "dark",
+		"alt": "The app on a phone: conversations with their unread counts, a button for a new message, and tabs for the channels at the foot of the screen",
+		"featured": true,
+		"readme": "feature",
+		"width": 780,
+		"height": 1688,
+		"sha256": "fc7ce2d2ad8ca59f6e28769fb2c08b53aca477c5b6ee6eceeadb45d330ebcc80"
+	},
+	{
+		"name": "phone",
+		"theme": "light",
+		"alt": "The app on a phone: conversations with their unread counts, a button for a new message, and tabs for the channels at the foot of the screen",
+		"featured": true,
+		"readme": "feature",
+		"width": 780,
+		"height": 1688,
+		"sha256": "4c97d974828f9cfcb4dc1033fa2d397e25eb67400ff308649c4ad8c84316e443"
 	}
 ]

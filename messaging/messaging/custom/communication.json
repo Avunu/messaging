@@ -1,6 +1,20 @@
 {
-    "custom_fields": [],
-    "property_setters": [],
-    "sync_on_migrate": 1,
-    "doctype": "Communication"
+ "custom_fields": [
+  {
+   "dt": "Communication",
+   "fieldname": "messaging_client_id",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "insert_after": "message_id",
+   "label": "Messaging Client ID",
+   "module": "Messaging",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "unique": 1
+  }
+ ],
+ "doctype": "Communication",
+ "property_setters": [],
+ "sync_on_migrate": 1
 }

@@ -14,7 +14,7 @@ jobs:
       contents: write # the push
       actions: write # the dispatch of the checks, when there is no GitHub App
       pull-requests: write # the comment
-    uses: Avunu/frappe-nix/.github/workflows/app-autofix.yml@84078b1c735fce4af9d9badee68b03b07e275341 # v3.6.1
+    uses: Avunu/frappe-nix/.github/workflows/app-autofix.yml@09e8062edfdc11fe9767e3c80d16585cb5a83415 # v4.0.0
     with:
       dispatch: |
         ci.yml
@@ -24,4 +24,3 @@ jobs:
       FETCH_TOKEN: ${{ secrets.FRAPPE_NIX_FETCH_TOKEN }}
       APP_ID: ${{ vars.AVUNU_CI_APP_ID || secrets.AVUNU_CI_APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.AVUNU_CI_PRIVATE_KEY }}
-

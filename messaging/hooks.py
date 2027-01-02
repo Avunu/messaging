@@ -55,6 +55,8 @@ merge_tag_sources = {
 		"message": {"method": "messaging.messaging.custom.newsletter.merge_tags"},
 	},
 }
+# /messaging/sw.js, the service worker of the chat.
+page_renderer = ["messaging.portal.ServiceWorkerPage"]
 required_apps = ["newsletter"]
 send_sms = ["messaging.messaging.api.twilio_sms.send_sms"]
 scheduler_events = {

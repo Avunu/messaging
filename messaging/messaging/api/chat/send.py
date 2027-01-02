@@ -7,6 +7,7 @@ Functions for sending messages and updating message status.
 """
 
 import json
+import re
 from datetime import datetime
 from typing import Any, Literal, cast
 
@@ -24,10 +25,10 @@ from messaging.messaging.api.chat.attachments import (
 	sms_files_error,
 )
 from messaging.messaging.api.chat.formatting import (
+	build_email_html,
 	build_quoted_reply,
 	html_to_plain_text,
 	message_text,
-	plain_text_to_html,
 	sms_text,
 )
 from messaging.messaging.api.chat.helpers import (
@@ -95,6 +96,7 @@ def _send_sms(
 	ref_name: str | None,
 	reply_message_id: str,
 	files: list[File],
+	client_id: str,
 ) -> Any:
 	"""Send SMS message and return Communication doc."""
 	current_user_id = frappe.session.user
@@ -115,6 +117,7 @@ def _send_sms(
 			"reference_name": ref_name,
 			"in_reply_to": reply_message_id,
 			"has_attachment": int(bool(files)),
+			"messaging_client_id": client_id or None,
 		}
 	)
 	comm_doc.insert(ignore_permissions=True)
@@ -152,6 +155,7 @@ def _send_email(
 	reply_date_for_quote: Any,
 	email_signature: str,
 	files: list[File],
+	client_id: str,
 ) -> Any:
 	"""Send email message and return Communication doc."""
 	from frappe.email.doctype.email_account.email_account import EmailAccount
@@ -173,6 +177,7 @@ def _send_email(
 		email_content = f"{email_content}\n\n{email_signature}"
 
 	# Add quoted reply if this is a reply
+	reply: tuple[str, str, str] | None = None
 	if reply_content_for_quote and reply_sender_for_quote:
 		reply_date_str = ""
 		if reply_date_for_quote:
@@ -185,6 +190,7 @@ def _send_email(
 				except Exception:
 					reply_date_str = str(reply_date_for_quote)
 
+		reply = (reply_content_for_quote, reply_sender_for_quote, reply_date_str)
 		# Build quoted reply and append to content (after signature)
 		quoted_reply = build_quoted_reply("", reply_content_for_quote, reply_sender_for_quote, reply_date_str)
 		# Remove the empty content prefix from build_quoted_reply
@@ -192,7 +198,7 @@ def _send_email(
 		email_content = f"{email_content}\n\n{quoted_reply}"
 
 	new_message_id = get_message_id().strip("<>")
-	html_content = plain_text_to_html(email_content)
+	html_content = build_email_html(content, email_signature, reply)
 
 	comm_doc = frappe.get_doc(
 		{
@@ -211,6 +217,7 @@ def _send_email(
 			"in_reply_to": reply_message_id,
 			"status": "Linked",
 			"has_attachment": int(bool(files)),
+			"messaging_client_id": client_id or None,
 		}
 	)
 	comm_doc.insert(ignore_permissions=True)
@@ -239,12 +246,60 @@ def _send_email(
 	return comm_doc
 
 
+def _base_subject(subject: str) -> str:
+	"""A subject without its reply and forward prefixes, to tell whether two are of one thread."""
+	return re.sub(r"^(\s*(re|fwd?)\s*:)+", "", subject, flags=re.IGNORECASE).strip().lower()
+
+
+def _sent_message(comm: Any) -> Message:
+	"""A Communication the user sent, as the conversation shows it."""
+	user = str(comm.owner)
+	sent_at = get_datetime(comm.communication_date) or now_datetime()
+	return {
+		"_id": str(comm.name),
+		"senderId": user,
+		"content": message_text(comm.text_content, comm.content, comm.subject, comm.communication_medium),
+		"username": str(frappe.get_value("User", user, "full_name") or user),
+		"avatar": get_user_avatar(user),
+		"date": sent_at.strftime("%d %b %Y"),
+		"timestamp": sent_at.strftime("%-I:%M %p"),
+		"createdAt": iso_datetime(sent_at),
+		"system": False,
+		"saved": True,
+		"distributed": False,
+		"seen": False,
+		"deleted": False,
+		"edited": False,
+		"failure": False,
+		"disableActions": False,
+		"disableReactions": True,
+		"files": message_files(str(comm.name)) if comm.has_attachment else [],
+		"communicationName": str(comm.name),
+		"communicationMedium": cast(
+			Literal["Email", "SMS", "Phone", "Chat", "Other"], comm.communication_medium or "Email"
+		),
+		"sentOrReceived": "Sent",
+		"subject": comm.subject,
+		"referenceDoctype": comm.reference_doctype,
+		"referenceName": comm.reference_name,
+	}
+
+
+def _sent_as(client_id: str) -> Message | None:
+	"""The message the user already sent with a client's own ID for it, if there is one."""
+	name = frappe.db.get_value(
+		"Communication", {"messaging_client_id": client_id, "owner": frappe.session.user}, "name"
+	)
+	return _sent_message(frappe.get_doc("Communication", str(name))) if name else None
+
+
 def send_message(
 	room_id: str,
 	content: str,
 	files: str | list | None = None,
 	reply_message_id: str = "",
 	subject: str = "",
+	client_id: str = "",
 ) -> SendMessageResponse:
 	"""
 	Send a new message in a conversation.
@@ -256,12 +311,18 @@ def send_message(
 		content: Message content
 		files: The files to send, each a dict with the `url` upload_file gave it (JSON string or list)
 		reply_message_id: Communication name of message being replied to
-		subject: Email subject (optional, auto-generated if empty)
+		subject: Email subject (optional, auto-generated if empty). One that is not the thread's
+			own sends the e-mail as a new thread, unless it answers a given message
+		client_id: The sender's own ID for the message. Sending it again sends nothing and returns
+			the message it was sent as
 
 	Returns:
 		SendMessageResponse with the created message or error
 	"""
 	current_user_id = frappe.session.user
+
+	if client_id and (sent := _sent_as(client_id)):
+		return {"success": True, "message": sent, "error": None}
 
 	# Parse files
 	if isinstance(files, str):
@@ -278,6 +339,9 @@ def send_message(
 
 	if not medium or not identifier:
 		return {"success": False, "message": None, "error": _("Invalid room ID")}
+
+	if medium == "Phone":
+		return {"success": False, "message": None, "error": _("A phone call cannot be answered here")}
 
 	try:
 		attached = resolve_files(files if isinstance(files, list) else [])
@@ -297,6 +361,7 @@ def send_message(
 		latest_received_name: str | None = None
 
 		# Get reply context
+		is_reply = bool(reply_message_id)
 		if reply_message_id:
 			reply_comm = (
 				frappe.qb.from_(Communication)
@@ -371,6 +436,18 @@ def send_message(
 				if latest_in_thread[0].get("sent_or_received") == "Received":
 					latest_received_name = latest_in_thread[0].get("name")
 
+		# A new subject starts a new e-mail thread: nothing to quote or to answer.
+		new_thread = (
+			medium == "Email"
+			and not is_reply
+			and bool(subject and original_subject)
+			and _base_subject(subject) != _base_subject(original_subject or "")
+		)
+		if new_thread:
+			reply_message_id = ""
+			reply_content_for_quote = None
+			latest_received_name = None
+
 		# Auto-generate subject
 		if not subject:
 			if medium == "Email":
@@ -387,7 +464,14 @@ def send_message(
 		# Create and send based on medium
 		if medium == "SMS":
 			comm_doc = _send_sms(
-				sms_text(content), identifier, subject, ref_dt, ref_name, reply_message_id, attached
+				sms_text(content),
+				identifier,
+				subject,
+				ref_dt,
+				ref_name,
+				reply_message_id,
+				attached,
+				client_id,
 			)
 		else:
 			# Get user's email signature
@@ -405,45 +489,28 @@ def send_message(
 				reply_date_for_quote,
 				email_signature,
 				attached,
+				client_id,
 			)
 
 		# Update original message status
 		if latest_received_name:
 			frappe.db.set_value("Communication", latest_received_name, "status", "Replied")
 
-		# Build response
-		comm_name = str(comm_doc.name)
-		user_fullname = str(frappe.get_value("User", current_user_id, "full_name") or current_user_id or "")
-		medium_literal = cast(Literal["Email", "SMS", "Phone", "Chat", "Other"], medium or "Email")
-
-		message: Message = {
-			"_id": comm_name,
-			"senderId": str(current_user_id or ""),
-			"content": message_text(comm_doc.text_content, comm_doc.content, subject, medium),
-			"username": user_fullname,
-			"avatar": get_user_avatar(current_user_id),
-			"date": now_datetime().strftime("%d %b %Y"),
-			"timestamp": now_datetime().strftime("%-I:%M %p"),
-			"createdAt": iso_datetime(now_datetime()),
-			"system": False,
-			"saved": True,
-			"distributed": False,
-			"seen": False,
-			"deleted": False,
-			"edited": False,
-			"failure": False,
-			"disableActions": False,
-			"disableReactions": True,
-			"files": message_files(comm_name) if attached else [],
-			"communicationName": comm_name,
-			"communicationMedium": medium_literal,
-			"sentOrReceived": "Sent",
-			"subject": subject,
-			"referenceDoctype": ref_dt,
-			"referenceName": ref_name,
+		return {
+			"success": True,
+			"message": _sent_message(comm_doc),
+			"error": None,
 		}
 
-		return {"success": True, "message": message, "error": None}
+	except frappe.UniqueValidationError:
+		# The same message was being sent at the same time, and that one is stored now. This
+		# transaction began before it was, so it has to end to see it.
+		frappe.db.rollback()
+		sent = _sent_as(client_id) if client_id else None
+		if not sent:
+			raise
+		frappe.clear_messages()
+		return {"success": True, "message": sent, "error": None}
 
 	except Exception as e:
 		frappe.log_error(f"Send message failed: {e}")
@@ -523,11 +590,17 @@ def mark_room_unread(room_id: str) -> RoomActionResponse:
 	if not _is_room_id(room_id):
 		return _invalid_room()
 
-	received = [c for c in get_room_communications(room_id) if c["sent_or_received"] == "Received"]
+	comms = get_room_communications(room_id)
+	received = [c for c in comms if c["sent_or_received"] == "Received"]
 	if not received:
 		return {"success": False, "count": 0, "error": _("This conversation has no received messages")}
 
-	frappe.db.set_value("Communication", received[0]["name"], "seen", 0)
+	values: dict[str, Any] = {"seen": 0}
+	if received[0]["status"] == "Closed" and comms[0]["status"] != "Closed":
+		# A message sent since took the conversation back to the inbox, where an archived message
+		# does not count as unread. That message answered this one.
+		values["status"] = "Replied"
+	frappe.db.set_value("Communication", received[0]["name"], values)
 	return {"success": True, "count": 1, "error": None}
 
 

@@ -11,6 +11,7 @@
  * - VAPID public key retrieval from server
  */
 
+import { host } from "./host";
 import { requestedRoom } from "./requestedRoom";
 
 const PUSH_API = "messaging.messaging.api.chat.push";
@@ -35,12 +36,14 @@ export function getPermissionState(): NotificationPermission {
 // ---------------------------------------------------------------------------
 
 /**
- * The folder the worker is served from is also its scope, the widest a browser allows it without a
- * header from the server. The desk is outside it, which push messages do not mind: they reach the
- * worker, and it reaches the desk's tabs, all the same.
+ * One worker for the desk and the standalone app (../portal/worker.ts), so that a browser that has
+ * both gets each notification once. The desk is outside its scope, which push messages do not
+ * mind: they reach the worker, and it reaches the desk's tabs, all the same.
  */
-const WORKER_SCOPE = "/assets/messaging/js/chat/";
-const WORKER_URL = `${WORKER_SCOPE}sw-messaging.js`;
+const WORKER_URL = "/messaging/sw.js";
+const WORKER_SCOPE = "/messaging";
+/** Where the desk's worker was before the app had one. */
+const OLD_WORKER_SCOPE = "/assets/messaging/js/chat/";
 
 let swRegistration: ServiceWorkerRegistration | null = null;
 
@@ -49,12 +52,26 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
 	if (!("serviceWorker" in navigator)) return null;
 
 	try {
-		swRegistration = await navigator.serviceWorker.register(WORKER_URL);
+		swRegistration = await navigator.serviceWorker.register(WORKER_URL, { scope: WORKER_SCOPE });
+		await retireOldWorker();
 		return swRegistration;
 	} catch (err) {
 		console.error("[Messaging] Service worker registration failed:", err);
-		return null;
+		return swRegistration;
 	}
+}
+
+/** Moves the subscription of the worker the desk used to have, if it had one, to this one. */
+async function retireOldWorker(): Promise<void> {
+	const old = await navigator.serviceWorker.getRegistration(OLD_WORKER_SCOPE);
+	if (!old || new URL(old.scope).pathname !== OLD_WORKER_SCOPE) return;
+	const subscription = await old.pushManager?.getSubscription();
+	if (subscription) {
+		if (isOwn() && !(await subscribe("Desk"))) return;
+		await subscription.unsubscribe();
+		await removeSubscription(subscription.endpoint);
+	}
+	await old.unregister();
 }
 
 async function getRegistration(): Promise<ServiceWorkerRegistration | null> {
@@ -82,7 +99,7 @@ export function listenForNotificationClicks(): void {
 		// The answer the worker waits for before it opens a new tab instead.
 		event.ports[0]?.postMessage(true);
 		requestedRoom.value = data.room_id || null;
-		frappe.set_route("List", "Communication", "Chat");
+		host().showChat();
 	});
 }
 
@@ -95,7 +112,7 @@ let cachedVapidKey: string | null = null;
 async function getVapidPublicKey(): Promise<string> {
 	if (cachedVapidKey) return cachedVapidKey;
 
-	const key = await frappe.xcall<string>(`${PUSH_API}.get_vapid_public_key`);
+	const key = await host().call<string>(`${PUSH_API}.get_vapid_public_key`);
 	cachedVapidKey = key;
 	return key;
 }
@@ -125,7 +142,14 @@ const SAVED_KEY = "messaging_push_subscription";
 interface SavedSubscription {
 	user: string;
 	endpoint: string;
+	opensIn?: OpensIn;
 }
+
+/** Where a click on a notification opens the conversation. */
+type OpensIn = "Desk" | "App";
+
+const removeSubscription = (endpoint: string): Promise<unknown> =>
+	host().call(`${PUSH_API}.remove_push_subscription`, { endpoint }, { quiet: true });
 
 function savedSubscription(): SavedSubscription | null {
 	try {
@@ -135,21 +159,34 @@ function savedSubscription(): SavedSubscription | null {
 	}
 }
 
-async function saveSubscription(subscription: PushSubscription): Promise<void> {
-	await frappe.xcall(`${PUSH_API}.save_push_subscription`, {
+/** Whether this browser's subscription is this user's, as far as it is known whose it is. */
+const isOwn = (): boolean => (savedSubscription()?.user ?? host().user) === host().user;
+
+async function saveSubscription(subscription: PushSubscription, opensIn: OpensIn): Promise<void> {
+	await host().call(`${PUSH_API}.save_push_subscription`, {
 		subscription: JSON.stringify(subscription.toJSON()),
+		opens_in: opensIn,
 	});
-	const saved: SavedSubscription = { user: frappe.session.user ?? "", endpoint: subscription.endpoint };
+	const saved: SavedSubscription = { user: host().user, endpoint: subscription.endpoint, opensIn };
 	localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
 }
 
-/** Give the server the subscription the browser has now, when it replaced this user's. */
+/** Whether this is the app, opened from a phone's home screen or a computer's launcher. */
+export const isInstalled = (): boolean => window.matchMedia("(display-mode: standalone)").matches;
+
+/**
+ * Give the server the subscription the browser has now, when it replaced this user's, or when its
+ * notifications are to open in the app from now on, as it is installed.
+ */
 async function syncSubscription(subscription: PushSubscription): Promise<void> {
 	const saved = savedSubscription();
-	if (!saved || saved.user !== frappe.session.user) return;
-	if (saved.endpoint === subscription.endpoint) return;
-	await saveSubscription(subscription);
-	await frappe.xcall(`${PUSH_API}.remove_push_subscription`, { endpoint: saved.endpoint });
+	if (!saved || saved.user !== host().user) return;
+	const before = saved.opensIn ?? "Desk";
+	const opensIn = host().standalone && isInstalled() ? "App" : before;
+	const replaced = saved.endpoint !== subscription.endpoint;
+	if (!replaced && opensIn === before) return;
+	await saveSubscription(subscription, opensIn);
+	if (replaced) await removeSubscription(saved.endpoint);
 }
 
 // ---------------------------------------------------------------------------
@@ -166,34 +203,27 @@ export async function subscribeToPush(): Promise<boolean> {
 		return false;
 	}
 
-	// 1. Request permission
 	const permission = await Notification.requestPermission();
 	if (permission !== "granted") {
 		return false;
 	}
 
-	// 2. Register SW if needed
+	return subscribe(host().standalone ? "App" : "Desk");
+}
+
+/** Subscribes, once the user has allowed notifications. */
+async function subscribe(opensIn: OpensIn): Promise<boolean> {
 	const registration = (await getRegistration()) ?? (await registerServiceWorker());
-	if (!registration) return false;
+	if (!registration || getPermissionState() !== "granted") return false;
 
-	// 3. Get VAPID key from server
-	const vapidKey = await getVapidPublicKey();
-	if (!vapidKey) {
-		console.error("[Messaging] VAPID public key not available.");
-		return false;
-	}
-
-	// 4. Subscribe to push
 	try {
+		const vapidKey = await getVapidPublicKey();
 		await untilActive(registration);
 		const subscription = await registration.pushManager.subscribe({
 			userVisibleOnly: true,
 			applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
 		});
-
-		// 5. Send subscription to server
-		await saveSubscription(subscription);
-
+		await saveSubscription(subscription, opensIn);
 		return true;
 	} catch (err) {
 		console.error("[Messaging] Push subscribe failed:", err);
@@ -213,9 +243,7 @@ export async function unsubscribeFromPush(): Promise<boolean> {
 		if (subscription) {
 			await subscription.unsubscribe();
 			// Tell the server to remove the subscription
-			await frappe.xcall(`${PUSH_API}.remove_push_subscription`, {
-				endpoint: subscription.endpoint,
-			});
+			await removeSubscription(subscription.endpoint);
 			localStorage.removeItem(SAVED_KEY);
 		}
 		return true;
@@ -233,7 +261,8 @@ export async function isSubscribed(): Promise<boolean> {
 	if (getPermissionState() !== "granted") return false;
 
 	const subscription = await (await getRegistration())?.pushManager.getSubscription();
-	if (!subscription) return false;
+	// Another user of this browser may have been the one to subscribe.
+	if (!subscription || !isOwn()) return false;
 	try {
 		await syncSubscription(subscription);
 	} catch (err) {
@@ -242,13 +271,3 @@ export async function isSubscribed(): Promise<boolean> {
 	}
 	return true;
 }
-
-export default {
-	isPushSupported,
-	getPermissionState,
-	registerServiceWorker,
-	listenForNotificationClicks,
-	subscribeToPush,
-	unsubscribeFromPush,
-	isSubscribed,
-};

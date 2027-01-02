@@ -1,5 +1,20 @@
 # Changelog
 
+## [16.3.1](https://github.com/Avunu/messaging/compare/v16.3.0...v16.3.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** lock one version of browserslist ([#149](https://github.com/Avunu/messaging/issues/149)) ([cb79a7e](https://github.com/Avunu/messaging/commit/cb79a7e24573665c8a29ec10acd8e473891f5989))
+
+## [16.3.0](https://github.com/Avunu/messaging/compare/v16.2.0...v16.3.0) (2027-01-01)
+
+
+### Features
+
+* **chat:** add an installable app with offline reading and sending ([#145](https://github.com/Avunu/messaging/issues/145)) ([5094085](https://github.com/Avunu/messaging/commit/5094085b023ee9d64313bd07728b8322f2548237))
+* **chat:** add channel rail, in-chat compose and e-mail subject ([#144](https://github.com/Avunu/messaging/issues/144)) ([25b78a8](https://github.com/Avunu/messaging/commit/25b78a86573502f1f33b1fd16f561b59ccde6f1b))
+
 ## [16.2.0](https://github.com/Avunu/messaging/compare/v16.1.0...v16.2.0) (2026-12-31)
 
 

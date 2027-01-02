@@ -7,6 +7,7 @@ import type { Action, ShotSpec } from "./shots.d.ts";
 // its title.
 const CHAT = "/desk/communication/view/chat";
 const ROOM = ".acc-room-item";
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 2 };
 // The banner that offers push notifications until a user answers it: "Not now" dismisses it.
 const DISMISS_PUSH_BANNER: Action = { eval: "document.querySelector('.push-banner-dismiss')?.click();" };
 
@@ -39,7 +40,7 @@ export default {
 		{
 			name: "chat",
 			route: CHAT,
-			alt: "The chat view: SMS and e-mail threads with unread counts on the left, and an SMS conversation with its reply box on the right",
+			alt: "The chat view: folders and channels down the left side, SMS and e-mail threads with unread counts, and an SMS conversation with its reply box on the right",
 			waitFor: ROOM,
 			actions: [...openRoom("Dana"), { eval: "document.activeElement?.blur();" }],
 			readme: "hero",
@@ -48,12 +49,12 @@ export default {
 		{
 			name: "contact-panel",
 			route: CHAT,
-			alt: "The contact panel beside an e-mail thread, with the contact's e-mail address, mobile number and linked documents",
+			alt: "An e-mail thread with its contact open in Frappe's side panel",
 			waitFor: ROOM,
 			actions: [
 				...openRoom("Ravi"),
 				{ click: ".acc-room-header .acc-info-wrapper" },
-				{ waitFor: ".contact-panel" },
+				{ waitFor: ".side-panel-doc.is-ready" },
 				{ wait: 1200 },
 			],
 			readme: "feature",
@@ -88,6 +89,23 @@ export default {
 			// The report's running time differs each time.
 			hide: [".report-footer"],
 			actions: [{ wait: 800 }],
+			readme: "feature",
+			featured: true,
+		},
+		{
+			name: "phone",
+			route: "/messaging",
+			alt: "The app on a phone: conversations with their unread counts, a button for a new message, and tabs for the channels at the foot of the screen",
+			waitFor: ROOM,
+			actions: [
+				{ wait: 800 },
+				// The offer of push notifications, until a user answers it.
+				{
+					eval: "document.querySelector('.portal-strip .portal-button:not(.portal-button-primary)')?.click();",
+				},
+				{ wait: 300 },
+			],
+			viewport: PHONE,
 			readme: "feature",
 			featured: true,
 		},

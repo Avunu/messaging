@@ -12,6 +12,17 @@ import re
 from email_reply_parser import EmailReplyParser
 from frappe.utils import strip_html_tags
 
+# Tells HTML from plain text, in which `<` and `>` also stand around addresses and before quotes.
+HTML_TAG = re.compile(
+	r"</?(?:a|b|blockquote|body|br|div|em|html|i|li|ol|p|span|strong|table|ul)\b[^>]*>", re.I
+)
+
+# How Gmail draws a quoted message.
+QUOTE_STYLE = "margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"
+# Deeper quotes keep their `>`: the text can be anyone's, and a line can hold any number of them.
+MAX_QUOTE_DEPTH = 20
+QUOTE_MARKS = re.compile(rf"(?:> ?){{0,{MAX_QUOTE_DEPTH}}}")
+
 
 def strip_quoted_replies(content: str) -> str:
 	"""
@@ -215,3 +226,57 @@ def build_quoted_reply(
 
 	# Build the full email content
 	return f"{content}\n\nOn {reply_date_str}, {reply_sender} wrote:\n{quoted_block}"
+
+
+def _quoted_block(text: str) -> str:
+	"""Plain text as HTML, its own `>` quotes as blockquotes inside it, to MAX_QUOTE_DEPTH."""
+	parts: list[str] = []
+	depth = 0
+
+	def nest(level: int) -> None:
+		nonlocal depth
+		parts.extend(["</blockquote>"] * (depth - level))
+		parts.extend([f'<blockquote class="gmail_quote" style="{QUOTE_STYLE}">'] * (level - depth))
+		depth = level
+
+	for line in text.split("\n"):
+		marks = QUOTE_MARKS.match(line)
+		prefix = marks.group() if marks else ""
+		nest(prefix.count(">"))
+		parts.append(f"{html.escape(line[len(prefix) :], quote=False)}<br>")
+	nest(0)
+	return "\n".join(parts)
+
+
+def build_email_html(content: str, signature: str, reply: tuple[str, str, str] | None) -> str:
+	"""
+	The HTML an e-mail is sent with.
+
+	A mail client folds the quoted message away only when it is marked up as one. Gmail looks for
+	its own `gmail_quote` block, and shows lines that start with `>` as part of the message.
+
+	Args:
+		content: The message, as HTML from the reply box or as plain text
+		signature: The sender's signature, plain text
+		reply: The content, sender and date of the message it answers, if it answers one
+
+	Returns:
+		HTML with the message, the signature and the quoted message
+	"""
+	if not HTML_TAG.search(content or ""):
+		content = plain_text_to_html(html.escape(content or "", quote=False))
+	parts = [f"<div>{content}</div>"]
+	if signature:
+		parts.append(f"<br>\n<div>{plain_text_to_html(html.escape(signature, quote=False))}</div>")
+	if reply:
+		text, sender, date = reply
+		if HTML_TAG.search(text):
+			text = html.unescape(html_to_plain_text(text))
+		attribution = html.escape(f"On {date}, {sender} wrote:", quote=False)
+		parts.append(
+			'<br>\n<div class="gmail_quote gmail_quote_container">'
+			f'<div dir="ltr" class="gmail_attr">{attribution}<br></div>\n'
+			f'<blockquote class="gmail_quote" style="{QUOTE_STYLE}">{_quoted_block(text.strip())}</blockquote>'
+			"</div>"
+		)
+	return "\n".join(parts)

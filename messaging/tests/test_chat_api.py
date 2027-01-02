@@ -16,7 +16,7 @@ from frappe.realtime import get_doctype_room
 from frappe.tests.classes import IntegrationTestCase
 from werkzeug.test import EnvironBuilder
 
-from messaging.messaging.api.chat import api, attachments
+from messaging.messaging.api.chat import api, attachments, send
 from messaging.tests.utils import (
 	as_user,
 	make_communication,
@@ -169,6 +169,149 @@ class TestReads(ChatTestCase):
 		make_communication(sent_or_received="Sent", phone_no=self.phone)
 		self.assertEqual(api.get_unread_count(), before + 1)
 
+	def test_unread_counts_are_by_medium_and_leave_out_archived_rooms(self) -> None:
+		before = api.get_unread_counts()
+		make_communication(phone_no=self.phone)
+		make_communication(medium="Email", sender="new@example.com")
+		counts = api.get_unread_counts()
+		for medium in ("SMS", "Email"):
+			self.assertEqual(counts[medium], before.get(medium, 0) + 1)
+
+		api.archive_room(room_id=self.room)
+		self.assertEqual(api.get_unread_counts().get("SMS", 0), before.get("SMS", 0))
+
+	def test_get_rooms_lists_only_unread_rooms_when_asked(self) -> None:
+		make_communication(phone_no=self.phone)
+		self.assertEqual(len(api.get_rooms(search=self.phone, unread=True)["rooms"]), 1)
+		api.mark_messages_seen(room_id=self.room)
+		self.assertEqual(api.get_rooms(search=self.phone, unread=True)["rooms"], [])
+		for off in (0, "0"):
+			with self.subTest(off=off):
+				self.assertEqual(len(api.get_rooms(search=self.phone, unread=cast(Any, off))["rooms"]), 1)
+
+	def test_a_room_counts_its_unread_messages_as_the_channels_do(self) -> None:
+		def unread() -> int:
+			return api.get_rooms(search=self.phone)["rooms"][0]["unreadCount"]
+
+		before = api.get_unread_counts().get("SMS", 0)
+		make_communication(phone_no=self.phone, communication_date="2026-01-01 09:00:00")
+		api.archive_room(room_id=self.room)
+		self.assertEqual(unread(), 1)
+
+		# What was archived no longer counts once the conversation is back in the inbox.
+		make_communication(phone_no=self.phone, communication_date="2026-01-02 09:00:00")
+		self.assertEqual(unread(), 1)
+		self.assertEqual(api.get_unread_counts()["SMS"], before + 1)
+
+		# Unless it is marked as unread there.
+		api.archive_room(room_id=self.room)
+		make_communication(
+			phone_no=self.phone, sent_or_received="Sent", communication_date="2026-01-03 09:00:00"
+		)
+		self.assertEqual(unread(), 0)
+		api.mark_room_unread(room_id=self.room)
+		self.assertEqual(unread(), 1)
+		self.assertEqual(api.get_unread_counts()["SMS"], before + 1)
+
+
+class TestNewConversations(ChatTestCase):
+	"""A conversation is opened by its address or number, whether it has messages or not."""
+
+	def test_an_address_nobody_wrote_to_opens_an_empty_room(self) -> None:
+		email = f"{frappe.generate_hash(length=8)}@example.com"
+		before = frappe.db.count("Communication")
+		room = api.get_room(room_id=f"Email:{email}")
+		self.assertEqual((room["roomId"], room["emailId"]), (f"Email:{email}", email))
+		self.assertNotIn("lastMessage", room)
+		self.assertEqual(frappe.db.count("Communication"), before)
+
+	def test_an_existing_room_is_found_in_any_folder_and_form(self) -> None:
+		make_communication(phone_no=self.phone, content="hello")
+		api.archive_room(room_id=self.room)
+		frappe.db.set_single_value("System Settings", "country", "United States")
+		typed = f"({self.phone[2:5]}) {self.phone[5:8]}-{self.phone[8:]}"
+		for number in (self.phone, typed):
+			with self.subTest(number):
+				room = api.get_room(room_id=f"SMS:{number}")
+				self.assertEqual(room["roomId"], self.room)
+				self.assertEqual(room["lastMessage"]["content"], "hello")
+
+		name = frappe.generate_hash(length=8)
+		kept = f"Dana <{name}@example.com>"
+		comm = make_communication(medium="Email", sent_or_received="Sent", recipients=f"{name}@example.com")
+		# Saving takes `<name@...>` for a tag when the name starts with a letter.
+		comm.db_set("recipients", kept)
+		make_communication(medium="Email", sent_or_received="Sent", recipients=f"x{name}@example.com")
+		self.assertEqual(api.get_room(room_id=f"Email:{name.upper()}@example.com")["roomId"], f"Email:{kept}")
+
+	def test_what_is_no_address_or_number_is_refused(self) -> None:
+		for room_id in (
+			"Email:nobody",
+			"Email:a@example.com, b@example.com",
+			"SMS:12",
+			"Email:",
+			"Fax:1",
+			"",
+		):
+			with self.subTest(room_id), self.assertRaises(frappe.ValidationError):
+				api.get_room(room_id=room_id)
+
+	def test_a_refused_room_id_is_shown_as_text(self) -> None:
+		for medium in ("Email", "SMS"):
+			with self.subTest(medium), self.assertRaises(frappe.ValidationError) as refused:
+				api.get_room(room_id=f"{medium}:<img src=x onerror=alert(1)>")
+			self.assertNotIn("<img", str(refused.exception))
+			self.assertIn("&lt;img", str(refused.exception))
+
+	def test_search_recipients_offers_each_address_and_number(self) -> None:
+		email = f"{frappe.generate_hash(length=8)}@example.com"
+		contact = make_contact(phone=self.phone, email=email)
+		expected = [
+			{"roomId": f"Email:{email}", "medium": "Email", "address": email, "name": contact.full_name},
+			{"roomId": self.room, "medium": "SMS", "address": self.phone, "name": contact.full_name},
+		]
+		typed = f"{self.phone[2:5]}-{self.phone[5:8]}-{self.phone[8:]}"
+		for txt in (contact.first_name, email, typed):
+			with self.subTest(txt):
+				self.assertEqual(api.search_recipients(txt=str(txt)), expected)
+		self.assertEqual(api.search_recipients(txt=" "), [])
+
+	def test_search_recipients_shows_only_contacts_the_user_may_read(self) -> None:
+		contact = make_contact(phone=self.phone)
+		with (
+			as_user(make_user(roles=("Inbox User",))),
+			patch("messaging.messaging.api.chat.retrieve.frappe.has_permission", return_value=False),
+		):
+			self.assertEqual(api.search_recipients(txt=str(contact.first_name)), [])
+
+	def test_a_subject_of_its_own_starts_a_new_email_thread(self) -> None:
+		email = f"{frappe.generate_hash(length=8)}@example.com"
+		first = make_communication(medium="Email", sender=email, subject="Booking", content="Old words")
+		cases = (
+			("RE: booking", "", first.name),
+			("Parking", "", ""),
+			("Parking", first.name, first.name),
+		)
+		for subject, reply_to, answers in cases:
+			with self.subTest(subject, reply_to=reply_to), patch("frappe.sendmail") as sendmail:
+				frappe.db.delete("Communication", {"recipients": email, "sent_or_received": "Sent"})
+				first.db_set("status", "Open")
+				api.send_message(
+					room_id=f"Email:{email}", content="Hi", subject=subject, reply_message_id=reply_to
+				)
+				kwargs = sendmail.call_args.kwargs
+				self.assertEqual((kwargs["subject"], kwargs["in_reply_to"]), (subject, answers))
+				self.assertEqual("Old words" in kwargs["message"], bool(answers))
+				# Only what is answered counts as such.
+				status = frappe.db.get_value("Communication", first.name, "status")
+				self.assertEqual(status, "Replied" if answers else "Open")
+
+	def test_a_phone_call_is_not_answered_by_email(self) -> None:
+		make_communication(medium="Phone", phone_no=self.phone)
+		with patch("frappe.sendmail") as sendmail:
+			self.assertFalse(api.send_message(room_id=f"Phone:{self.phone}", content="Hi")["success"])
+		sendmail.assert_not_called()
+
 
 class TestChanges(ChatTestCase):
 	def test_send_message_by_sms_records_and_sends_it(self) -> None:
@@ -236,10 +379,53 @@ class TestChanges(ChatTestCase):
 		comm = cast(Communication, frappe.get_doc("Communication", message["_id"]))
 		self.assertIn("Jo Bloggs", comm.text_content or "")
 		self.assertIn("> Can we move it?", comm.text_content or "")
+		# Gmail folds away only what is marked up as its own quotes are.
+		quote = kwargs["message"].split('<div class="gmail_quote')[1]
+		self.assertRegex(quote, r'(?s)wrote:.*<blockquote class="gmail_quote".*Can we move it\?')
+		self.assertNotIn("&gt; Can we", quote)
 		# The reply box shows the message as the thread will when it is read again.
 		stored = api.get_messages(f"Email:{email}")["messages"][-1]
 		self.assertEqual((stored["_id"], stored["content"]), (message["_id"], message["content"]))
 		self.assertTrue(message["content"].startswith("**Re: Booking**"))
+
+		# An answer to that e-mail shows what it said, without what it quoted itself.
+		make_communication(
+			medium="Email",
+			sender=email,
+			subject="Re: Booking",
+			content="Great.",
+			recipients="us@example.com",
+			in_reply_to=comm.name,
+		)
+		answered = api.get_messages(room_id=f"Email:{email}")["messages"][-1].get("replyMessage")
+		assert answered is not None
+		self.assertIn("Yes, Tuesday works.", answered["content"])
+		self.assertNotIn("Can we move it?", answered["content"])
+
+	def test_a_message_sent_again_with_its_id_goes_out_once(self) -> None:
+		client_id = frappe.generate_hash(length=20)
+		with patch(TWILIO_SEND, return_value={"success": True, "errors": []}) as send_sms:
+			first = api.send_message(room_id=self.room, content="<p>On my way</p>", client_id=client_id)
+			again = api.send_message(room_id=self.room, content="<p>On my way</p>", client_id=client_id)
+			other = api.send_message(room_id=self.room, content="<p>On my way</p>")
+		assert first["message"] and again["message"] and other["message"]
+		self.assertEqual(again["message"], first["message"])
+		self.assertNotEqual(other["message"]["_id"], first["message"]["_id"])
+		self.assertEqual(send_sms.call_count, 2)
+
+		# The ID is the sender's own: it does not show another user's message.
+		with as_user(make_user(roles=("System Manager",))):
+			self.assertIsNone(send._sent_as(client_id))
+
+	def test_two_sends_of_one_message_at_once_store_one(self) -> None:
+		client_id = frappe.generate_hash(length=20)
+		with patch(TWILIO_SEND, return_value={"success": True, "errors": []}) as send_sms:
+			first = api.send_message(room_id=self.room, content="Hi", client_id=client_id)["message"]
+			# The second one looked before the first was stored.
+			with patch.object(send, "_sent_as", side_effect=[None, first]), patch("frappe.db.rollback"):
+				result = api.send_message(room_id=self.room, content="Hi", client_id=client_id)
+		self.assertEqual(result, {"success": True, "message": first, "error": None})
+		send_sms.assert_called_once()
 
 	def upload(self, name: str = "map.txt", **fields: Any) -> File:
 		"""A file as the reply box uploads it: private, and attached to nothing yet."""
@@ -592,6 +778,9 @@ class TestPermissions(ChatTestCase):
 			(api.get_messages, {"room_id": self.room}),
 			(api.search_rooms, {"query": "x"}),
 			(api.get_unread_count, {}),
+			(api.get_unread_counts, {}),
+			(api.get_room, {"room_id": self.room}),
+			(api.search_recipients, {"txt": "x"}),
 			(api.send_message, {"room_id": self.room, "content": "x"}),
 			(api.mark_messages_seen, {"room_id": self.room}),
 			(api.archive_room, {"room_id": self.room}),
@@ -623,7 +812,7 @@ class TestRequestContract(IntegrationTestCase):
 	"""The endpoints that change data accept POST only: frappe rolls back a GET's writes."""
 
 	def test_mutating_endpoints_are_post_only(self) -> None:
-		from messaging.messaging.api.chat import links, push
+		from messaging.messaging.api.chat import push
 		from messaging.messaging.custom import contact
 		from messaging.messaging.doctype.group_text_message.group_text_message import GroupTextMessage
 		from messaging.messaging.doctype.messaging_settings.messaging_settings import MessagingSettings
@@ -658,7 +847,9 @@ class TestRequestContract(IntegrationTestCase):
 			api.get_rooms,
 			api.get_messages,
 			push.get_push_subscription_status,
-			links.get_linked_documents,
+			api.get_room,
+			api.search_recipients,
+			api.get_unread_counts,
 		):
 			with self.subTest(fn.__qualname__):
 				self.assertIn("GET", frappe.allowed_http_methods_for_whitelisted_func[fn])

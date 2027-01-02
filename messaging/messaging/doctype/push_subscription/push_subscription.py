@@ -15,6 +15,7 @@ class PushSubscription(Document):
 
 		auth_key: DF.Data | None
 		endpoint: DF.SmallText
+		opens_in: DF.Literal["Desk", "App"]
 		p256dh_key: DF.Data | None
 		subscription_json: DF.LongText
 		user: DF.Link

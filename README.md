@@ -19,7 +19,7 @@ Chat inbox for email and SMS, Twilio group texts and newsletter merge tags
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.webp">
-  <img src="docs/screenshots/chat-light.webp" alt="The chat view: SMS and e-mail threads with unread counts on the left, and an SMS conversation with its reply box on the right">
+  <img src="docs/screenshots/chat-light.webp" alt="The chat view: folders and channels down the left side, SMS and e-mail threads with unread counts, and an SMS conversation with its reply box on the right">
 </picture>
 
 </div>
@@ -41,13 +41,26 @@ Full documentation: [docs.avunu.net/messaging/docs/](https://docs.avunu.net/mess
 ### Chat view
 
 - **Chat** is a view of Communication and its default: one thread per medium and phone number or e-mail address, unanswered threads first and then the newest, with unread counts and a search across conversations.
-- Show all messages, or only Email, SMS or Phone.
-- Reply in a rich-text box: Enter sends, Shift+Enter starts a new line, and a message's **Reply** action quotes it. A reply goes out by the thread's medium, as an SMS or as an e-mail with your signature, and marks the message it answers as Replied. Files attached in the reply box go with it: in the e-mail, or as an MMS through Twilio. Attachments show in the thread.
+- The folders and channels (Email, SMS, Phone) are down the left side with their unread counts. The unread filter, the search and **New Message** head the thread list, and an emblem on each thread's picture shows its channel.
+- **New Message** opens the thread with a contact, an e-mail address or a phone number, or an empty one when there is none yet. Nothing is stored until the first message is sent.
+- Reply in a rich-text box: Enter sends, Shift+Enter starts a new line, and a message's **Reply** action quotes it. A reply goes out by the thread's medium, as an SMS or as an e-mail with your signature, and marks the message it answers as Replied. An e-mail thread shows the subject, which can be changed: a new subject starts a new e-mail thread. The button beside it moves the message to Frappe's e-mail dialog, for Cc, Bcc, templates or a scheduled send. Files attached in the reply box go with it: in the e-mail, or as an MMS through Twilio. Attachments show in the thread.
 - New messages appear as they arrive, without a reload. With push notifications turned on, users also get a browser notification for each message received, even with the tab closed; a click on it opens the conversation.
-- A contact panel shows the contact behind a thread, their e-mail addresses and phone numbers and the documents linked to the conversation, or offers to create the contact.
+- A click on a thread's name opens its contact in Frappe's side panel, or offers to create the contact. The panel is read-only; with [Data Steward](https://github.com/Avunu/data_steward) installed the contact can be changed there. Needs Frappe 16.50 or later; before that the contact opens in a new tab.
 - Right-click a thread, or open its menu, to see the contact, mark it read or unread, archive it, mark it as spam or delete it. Right-click a message to reply to it, copy its text, see its details, open its Communication or delete it.
 - **Inbox**, **Archived** and **Spam** folders. An archived thread returns to the inbox when a new message arrives. Marking an e-mail thread as spam also adds an Email Rule for its sender, so later messages arrive as spam and send no notification.
 - The chat follows the desk's light or dark theme.
+
+### The app for phones
+
+- The same chat is at `/messaging` on its own, without the desk, and can be installed on a phone or a computer. On a phone the channels are tabs at the foot of the screen, a conversation fills it, and the Back button or gesture returns to the list.
+- Push notifications come from the phone's own system and open the conversation. The icon of the installed app shows the number of unread messages, where the system allows it.
+- Without a connection, the app opens with what it last saw: the newest conversations of each list, and the newest 50 messages of each conversation. A message sent then waits on the device, attachments included, and goes out once there is a connection, one time even when the connection fails halfway. Until then it can be sent again or discarded.
+- Signing out in the app removes the conversations and your waiting messages from the device. What another user of the same device has waiting stays until they sign in again.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.webp">
+  <img src="docs/screenshots/phone-light.webp" width="300" alt="The app on a phone: conversations with their unread counts, a button for a new message, and tabs for the channels at the foot of the screen">
+</picture>
 
 ### Group members
 
@@ -106,13 +119,15 @@ Everything is in **Messaging Settings**:
 - **Twilio:** enter the **Account SID**, **Auth Token** and **Twilio Phone Number**, and tick **Send via Twilio**. Without it, SMS goes through Frappe's own **SMS Settings** gateway. In the Twilio console, point the number's incoming-message webhook at `https://<your-site>/api/method/messaging.messaging.api.twilio_webhook.sms` (HTTP POST).
 - **Phone numbers:** set the country in **System Settings** (numbers without a country code are read in it) and tick **Enable Phone Number Validation** to check numbers with Twilio Lookup, which Twilio charges for.
 - **Groups:** choose a **Messaging Group for All Contacts** to put every contact in one group as it is saved.
-- **Push notifications:** tick **Enable Push Notifications**, enter a **VAPID Contact Email** and click **Generate VAPID Keys**. Each user then turns notifications on from the banner in the chat view and allows them in the browser.
+- **Push notifications:** tick **Enable Push Notifications**, enter a **VAPID Contact Email** and click **Generate VAPID Keys**. Each user then turns notifications on from the banner in the chat view or the app and allows them in the browser.
+- **The app:** open `https://<your-site>/messaging`, or choose **Open as an App** in the chat view's menu. On Android and on a computer, choose **Install App** under **More**. On an iPhone or iPad, tap **Share** in Safari, then **Add to Home Screen**; notifications there need the installed app.
 - **Who can use the chat:** it shows every Communication on the site, so it is for **System Manager** and **Inbox User**. An Inbox User can read, reply and delete conversations but not archive them or mark them as spam. See [who can use it](docs/chat.md#who-can-use-it).
 - **Group texts and Messaging Groups:** **System Manager**, **Newsletter Manager** and **Marketing Manager**.
 
 ## How It Works
 
 - Installing the app adds a **Chat** view to Frappe's list of views and makes it Communication's default view, through property setters that `bench migrate` restores. The desk bundle, built with Vite, mounts a Vue app on [Advanced Chat](https://www.npmjs.com/package/@advanced-chat/components) with a frappe-ui editor for replies.
+- The app at `/messaging` is a website page (`messaging/www/messaging`) with the same Vue components. What they need from their surroundings, such as calls to the server and notices, comes from a host object, one for the desk and one for the app, so a change to the chat reaches both.
 - The view reads and writes through the whitelisted functions in `messaging.messaging.api.chat`, which check that the user may read, write or delete every Communication. Threads are grouped by medium and phone number or e-mail address, so a thread's ID looks like `SMS:+15551234567` or `Email:user@example.com`.
 - After each Communication is inserted, the app publishes a realtime event to users who can read Communications, and for a received one queues a Web Push notification to every subscribed user who may read it.
 - SMS sending is the `send_sms` hook (`messaging.messaging.api.twilio_sms`). The webhook (`messaging.messaging.api.twilio_webhook.sms`) is open to Guest, as Twilio calls it without a session, and accepts only a POST with a valid `X-Twilio-Signature` for the configured auth token.
@@ -129,11 +144,12 @@ Everything is in **Messaging Settings**:
 - Twilio is the only SMS provider built in. With **Send via Twilio** off, SMS goes through Frappe's SMS Settings gateway, which reports no per-recipient result; incoming SMS needs Twilio's webhook either way.
 - Group texts reach only numbers Twilio Lookup has marked valid, so **Enable Phone Number Validation** must be on, and each contact needs a primary mobile and SMS consent.
 - The chat shows every Communication on the site and has no per-user or per-team inboxes; users who may not read all Communications cannot open it.
-- The thread list has no button for a new conversation. The view's menu has **New Email**, which opens Frappe's e-mail dialog; a first text to a number is sent outside the chat. Replies then continue in the chat.
 - Files go out by text message only with **Send via Twilio** on, at most 10 files and 5 MB a message. They go as MMS; a message to a number that cannot receive MMS fails and shows as failed in the chat. Twilio fetches them from the site, so the site must be reachable from the internet; each link is signed and ends after 24 hours.
 - The chat is built on a release candidate of Advanced Chat 3, pinned to an exact version.
 - The thread list is built from every Communication that matches the filter each time it loads, so it slows down on a site with a very large number of them.
-- Push notifications need a browser that supports Web Push, outside its private windows, and a site served over HTTPS.
+- Push notifications need a browser that supports Web Push, outside its private windows, and a site served over HTTPS. So do installing the app and using it offline.
+- Offline, the app sends messages and shows what it has kept. Archiving, deleting, searching all conversations and opening attachments need a connection. On iPhones and iPads, and in Firefox, waiting messages go out when the app is opened again, as those browsers have no background sync.
+- The conversations kept for offline use are on the device unencrypted, as far as the browser and the device do not encrypt them. They stay until the user signs out in the app.
 - Merge tags work in e-mail newsletters only. Group texts are sent as written, the same text to every recipient.
 - The webhook rebuilds its URL from Cloudflare's `Cf-Visitor` header to check the signature. Behind another proxy that ends TLS, make sure the site sees the `https` URL Twilio called, or signatures will not match.
 
