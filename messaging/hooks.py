@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 app_description = "Chat inbox for email and SMS, Twilio group texts and newsletter merge tags"
-app_email = "mail@avu.nu"
+app_email = "mail@avunu.net"
 app_license = "MIT"
 app_name = "messaging"
 app_publisher = "Avunu LLC"
